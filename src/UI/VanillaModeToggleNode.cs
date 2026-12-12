@@ -8,8 +8,7 @@ namespace ModListHider.UI
     /// A global Vanilla Mode toggle button injected into the modding screen header.
     ///
     /// Vanilla Mode ON  (closed eye): Pretend no mods loaded at all.
-    ///                                  Game sends null mod list to MP peers.
-    ///                                  -> Vanilla players can join, you see your skins locally.
+    ///                                  Database compatibility is handled separately by Force Hide.
     /// Vanilla Mode OFF (open eye)  : Per-mod eye icons control which mods are hidden.
     ///                                  Existing behavior unchanged.
     ///
@@ -40,8 +39,8 @@ namespace ModListHider.UI
         private static bool PreferChinese()
         {
             var loc = TranslationServer.GetLocale();
-            if (!string.IsNullOrEmpty(loc) && loc.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
-                return true;
+            if (!string.IsNullOrEmpty(loc))
+                return loc.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
             var os = OS.GetLocale();
             return !string.IsNullOrEmpty(os) && os.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
         }
@@ -51,14 +50,14 @@ namespace ModListHider.UI
             if (PreferChinese())
             {
                 return "原版模式：已开启\n"
-                    + "联机握手时不会向对方报告任何 Mod，对方会把你当作原版客户端。\n"
-                    + "本地 Mod（皮肤、界面等）仍会照常生效。\n"
-                    + "点击图标关闭原版模式；关闭后由各 Mod 行右侧小眼睛决定是否在对方列表中隐藏。";
+                    + "隐藏全部联机 Mod 名单，本地 Mod 继续运行。\n"
+                    + "内容 Mod 还需开启旁边的强制隐藏，尝试匹配原版数据库 hash。\n"
+                    + "设置于下一次建房或入房生效；点击恢复按行隐藏。";
             }
             return "Vanilla mode: ON\n"
-                + "Multiplayer handshake sends no mods; peers see you as unmodded.\n"
-                + "Mods still run locally (skins, UI, etc.).\n"
-                + "Click to turn OFF; then each mod’s eye icon controls visibility in others’ mod lists.";
+                + "Hides all reported mod names; local mods continue running.\n"
+                + "Enable Force Hide beside this icon to attempt a vanilla database identity for content mods.\n"
+                + "Applies to the next host/join attempt. Click to restore per-mod hiding.";
         }
 
         private static string VanillaTooltipOff()
@@ -67,11 +66,13 @@ namespace ModListHider.UI
             {
                 return "原版模式：已关闭\n"
                     + "联机时是否向对方显示某个 Mod，由各 Mod 行右侧小眼睛控制（睁开=显示，闭上=隐藏）。\n"
-                    + "若要与未装 Mod 的玩家联机或加入其房间，请点击图标开启原版模式。";
+                    + "点击隐藏全部 Mod；内容数据库校验需使用旁边的强制隐藏。\n"
+                    + "设置于下一次建房或入房生效。";
             }
             return "Vanilla mode: OFF\n"
                 + "Each mod’s eye icon (right of the row) controls whether that mod appears in others’ lists (open = visible, closed = hidden).\n"
-                + "Turn ON vanilla mode (this icon) to join unmodded players or rooms.";
+                + "Click to hide every mod. Content database identity is handled by Force Hide.\n"
+                + "Applies to the next host/join attempt.";
         }
 
         public override void _Draw()
@@ -158,7 +159,7 @@ namespace ModListHider.UI
         {
             try
             {
-                var sfxType = Type.GetType("MegaCrit.Sts2.Core.Commands.SfxCmd");
+                var sfxType = Core.GameReflection.FindGameType("MegaCrit.Sts2.Core.Commands.SfxCmd");
                 var playMethod = sfxType?.GetMethod("Play",
                     BindingFlags.Public | BindingFlags.Static, null,
                     new[] { typeof(string), typeof(float) }, null);

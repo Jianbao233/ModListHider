@@ -149,7 +149,7 @@ namespace ModListHider.UI
         {
             try
             {
-                var fromRes = GD.Load<Texture2D>(resPath);
+                var fromRes = ResourceLoader.Exists(resPath) ? GD.Load<Texture2D>(resPath) : null;
                 if (fromRes != null)
                     return fromRes;
 

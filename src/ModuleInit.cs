@@ -20,7 +20,10 @@ namespace ModListHider
     {
         private const string DebugHotkeyNodeName = "ModListHider_DebugHotkeyWatcher";
 
+        // The game loads this assembly through reflection; this is an intentional mod entry point.
+#pragma warning disable CA2255
         [ModuleInitializer]
+#pragma warning restore CA2255
         public static void Initialize()
         {
             try
@@ -34,7 +37,9 @@ namespace ModListHider
                     .Where(t => Attribute.IsDefined(t, typeof(HarmonyLib.HarmonyPatch)))
                     .Count();
 
-                GD.Print($"[ModListHider] VanillaMode={Config.ModListHiderConfig.Instance.VanillaMode}, "
+                GD.Print($"[ModListHider] v0.4.0 VanillaMode={Config.ModListHiderConfig.Instance.VanillaMode}, "
+                    + $"ForceHide={Config.ModListHiderConfig.Instance.ForceHideEnabled}, "
+                    + $"ForceSupported={Core.HandshakeIdentity.SupportsForceHide}, "
                     + $"HiddenMods={Config.ModListHiderConfig.Instance.HiddenModIds.Count}, "
                     + $"DebugMode={Config.ModListHiderConfig.Instance.DebugMode}, "
                     + $"HarmonyPatches={patchCount}");

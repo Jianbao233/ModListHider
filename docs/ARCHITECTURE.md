@@ -1,161 +1,30 @@
-# ModListHider — 项目架构
+# ModListHider 0.4.0 architecture
 
-版本 0.3.2 | 更新日期 2026-06-19
+## Modern protocol
 
----
+The game creates PeerVersionInfo.LocalDefault before constructing a network service. PeerVersionInfoPatch wraps the value-type return using explicit boxing and unboxing. HandshakeIdentity captures a fresh immutable HiddenModPolicy, clones both lists, and optionally replaces idDatabaseHash in the returned value copy. The game subsequently copies this identity into HandshakeManager, so outgoing messages and local comparison use the same snapshot. No connection checker is disabled.
 
-## 项目概览
+GameModelSnapshot calls the game's ContentSorter for ModelDb.All and EpochModel.AllEpochs. Ownership comes from the game's sorted Item.mod, including associated implementation assemblies. An unassociated external content type fails with a diagnostic. Saved properties are inspected with the same attribute inheritance and sorting rules as the game.
 
-**ModListHider** 是杀戮尖塔 2 联机模组管理增强工具。核心功能：
+HashProjection replays the native algorithm over that ordered snapshot:
 
-| 功能 | 描述 |
-|------|------|
-| **小眼睛（Per-Mod Hide）** | 每行 Mod 右侧注入眼睛图标，点击切换该 Mod 在联机列表中的可见性 |
-| **大眼睛（Vanilla Mode）** | 模组页面左上角全局开关，开启后联机握手报告"无 Mod"，伪装成原版客户端 |
+1. Category and entry UTF-8 bytes for each retained gameplay model, without separators or deduplication.
+2. Globally first-seen SavedProperty names, ordered by attribute order then ordinal name. Non-gameplay models reserve names without hashing them.
+3. All retained epoch IDs, including those from non-gameplay mods and repeated IDs.
+4. Seed-zero xxHash32 of the concatenated stream.
 
-技术栈：.NET 9 + Godot 4.5.1 C# + Harmony 2.3.3
+The unfiltered reconstruction must equal ModelIdSerializationCache.Hash. Projection never changes manifests, ModelDb, native ID maps, bit widths, or the native hash. Cache Init/ResetForTest invalidate the captured data. Failures retain the entire original identity and publish a diagnostic rather than a partial list/hash change.
 
----
+## Legacy protocol
 
-## 模块结构
+When PeerVersionInfo is absent, exact patches filter GetGameplayRelevantModNameList and GetNonGameplayRelevantModNameList plus InitialGameInfoMessage.Basic. Force Hide is unavailable. Legacy 0.107.1 has a different hash input and no supported projection adapter.
 
-```
-src/
-├── ModuleInit.cs             入口：DLL 加载时自动执行
-├── Stubs.cs                  编译用游戏类型占位符
-├── Config/
-│   └── ModListHiderConfig.cs  持久化配置（JSON 读写）
-├── Core/
-│   ├── DebugLog.cs            调试日志开关
-│   ├── ModListFilterPatch.cs  拦截 ModManager.GetGameplayRelevantModNameList()
-│   └── InitialGameInfoFilterPatch.cs  拦截 InitialGameInfoMessage 构造
-└── UI/
-    ├── IconResourcePaths.cs   图标路径常量
-    ├── HideIconNode.cs        小眼睛节点（绘制+点击+布局）
-    ├── VanillaModeToggleNode.cs  大眼睛节点（绘制+点击+Tooltip）
-    ├── ModMenuRowPatch.cs     ModMenuRowIconInjector：持续扫描并注入小眼睛
-    ├── VanillaModeTogglePatch.cs  VanillaModeToggleInjector：持续扫描并注入大眼睛
-    ├── DebugHotkeyWatcher.cs  Ctrl+Shift+F8 切换 Debug 模式
-    └── NHideIcon.cs          编译占位（实际实现为 HideIconNode）
-```
+## UI and settings
 
----
+RowIconAttachPatch and VanillaModeAttachPatch attach controls during the native row/screen _Ready. Controls follow the node lifetime; there are no persistent whole-tree scanning loops. The header contains the existing all-mods eye plus ForceHideToggleNode. All settings share one atomic JSON save path and one reader. The new force_hide_enabled flag defaults to false.
 
-## 数据流
+src/Stubs.cs is excluded from compilation. GameReflection resolves types from the loaded sts2 assembly, avoiding similarly named placeholders in other assemblies.
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                         ModListHider 数据流                          │
-├─────────────────────────────────────────────────────────────────────┤
-│                                                                     │
-│  1. ModuleInit.Initialize()    [DLL 加载时触发]                      │
-│     │                                                               │
-│     ├── ModListHiderConfig.Load() ─── 读取 hidden_mods.json         │
-│     │                                                               │
-│     ├── 注入 Node[CallDeferred]:                                     │
-│     │   ├── VanillaModeToggleInjector → sceneTree.Root              │
-│     │   ├── ModMenuRowIconInjector  → sceneTree.Root                │
-│     │   └── DebugHotkeyWatcher      → sceneTree.Root                │
-│     │                                                               │
-│     └── Harmony 自动 Patch（通过 [HarmonyPatch] 特性发现）           │
-│                                                                     │
-│  2. UI 注入层（_Process 持续扫描）                                   │
-│     │                                                               │
-│     ModMenuRowIconInjector (每 0.25s):                               │
-│     ├── FindModdingScreen() → 递归搜索 NModdingScreen                │
-│     ├── FindModMenuRows()   → 找带 Title+Tickbox+Mod 属性的行        │
-│     ├── ResolveModIdentity() → 读 manifest.id（稳定 ID）或 Title     │
-│     ├── CleanupOrphanIcons() → 移除挂到消失行的图标                   │
-│     └── HideIconNode.ConfigureIcon() → 注入图标到行                   │
-│                                                                     │
-│     VanillaModeToggleInjector (每 0.35s):                            │
-│     ├── FindModdingScreen() → 递归搜索 NModdingScreen                │
-│     └── VanillaModeToggleNode.Configure() → 注入到左上角             │
-│                                                                     │
-│  3. 用户点击 → 持久化                                                │
-│     HideIconNode._GuiInput()                                        │
-│     ├── ToggleHidden(modId)                                         │
-│     ├── Config.Save() ─── 写入 hidden_mods.json                      │
-│     └── PlayClickSound()                                            │
-│                                                                     │
-│     VanillaModeToggleNode._GuiInput()                                │
-│     ├── SetVanillaMode(on)                                          │
-│     └── Config.Save() ─── 写入 vanilla_mode 字段                     │
-│                                                                     │
-│  4. 过滤层（Harmony Patch → 联机数据）                               │
-│                                                                     │
-│     ModListFilterPatch.Postfix()                                    │
-│     └── VanillaMode ON?  → Clear() 返回空列表                        │
-│         VanillaMode OFF? → RemoveAll(ShouldStripFromMultiplayerList) │
-│                                                                     │
-│     InitialGameInfoFilterPatch.Postfix()                             │
-│     └── 反射递归遍历 payload 对象                                    │
-│         → 找到 mod 相关字段中的 List<string>                          │
-│         → ShouldStripFromMultiplayerList 过滤                        │
-│                                                                     │
-│  5. ShouldStripFromMultiplayerList(entry)                           │
-│     匹配逻辑：                                                       │
-│     ├── entry 精确匹配 HiddenModIds                                  │
-│     ├── entry 去掉 -version 后缀后匹配 HiddenModIds                  │
-│     └── entry 以 "hiddenId-" 开头且后缀为合法版本号 → 命中            │
-│                                                                     │
-│     关键：entry 格式是 "ManifestId-1.0.0"（来自 GetGameplayRelevant   │
-│           ModNameList），HiddenModIds 存的是 manifest.id（无版本）    │
-│                                                                     │
-└─────────────────────────────────────────────────────────────────────┘
-```
+## Runtime boundary
 
----
-
-## 依赖关系
-
-```
-ModuleInit
-  ├── ModListHiderConfig (Load/Save/Reload)
-  ├── VanillaModeToggleInjector (Node, 挂到 sceneTree.Root)
-  │     └── VanillaModeToggleNode (Control, 注入到 NModdingScreen)
-  ├── ModMenuRowIconInjector (Node, 挂到 sceneTree.Root)
-  │     └── HideIconNode (Control, 注入到 NModMenuRow)
-  │           └── IconResourcePaths
-  └── DebugHotkeyWatcher (Node, 挂到 sceneTree.Root)
-
-Harmony Patches (无实例化依赖, _Process 持续生效):
-  ├── ModListFilterPatch → ModListHiderConfig
-  └── InitialGameInfoFilterPatch → ModListHiderConfig
-
-Stubs (仅编译时可用):
-  └── 为 Harmony TargetMethods() 和反射查找提供类型引用
-```
-
----
-
-## 文件清单
-
-| 文件 | 行数 | 角色 |
-|------|------|------|
-| `src/ModuleInit.cs` | 148 | DLL 入口，注入器创建 |
-| `src/Config/ModListHiderConfig.cs` | 335 | JSON 配置持久化 + 键匹配逻辑 |
-| `src/Core/ModListFilterPatch.cs` | 97 | 拦截 MP mod 列表（Vanilla + 单 Mod） |
-| `src/Core/InitialGameInfoFilterPatch.cs` | 262 | 拦截 Lobby 建房间 payload |
-| `src/Core/DebugLog.cs` | 22 | Debug 模式条件日志 |
-| `src/UI/ModMenuRowPatch.cs` | 407 | 持续扫描 + 注入小眼睛图标 |
-| `src/UI/HideIconNode.cs` | 394 | 小眼睛绘制/点击/定位 |
-| `src/UI/VanillaModeTogglePatch.cs` | 147 | 持续扫描 + 注入大眼睛图标 |
-| `src/UI/VanillaModeToggleNode.cs` | 179 | 大眼睛绘制/点击/多语言 Tooltip |
-| `src/UI/IconResourcePaths.cs` | 19 | 图标资源路径常量 |
-| `src/UI/DebugHotkeyWatcher.cs` | 25 | Ctrl+Shift+F8 调试开关 |
-| `src/UI/NHideIcon.cs` | 25 | 编译占位 |
-| `src/Stubs.cs` | 109 | 游戏类型编译占位 |
-| `build.ps1` | 80 | 构建脚本 |
-| `mod_manifest.json` | 11 | Mod 清单（v0.3.2） |
-
----
-
-## 关键版本记录
-
-| 版本 | 主要变更 |
-|------|----------|
-| v0.2.x | 首次实现小眼睛（Per-Mod Hide） |
-| v0.3.0 | 新增大眼睛（Vanilla Mode）+ InitialGameInfoFilterPatch |
-| v0.3.1 | 切换到 [ModuleInitializer] 入口（修复 Android 端失效） |
-| v0.3.2 | 修复键匹配（稳定 ID 优先）+ 注入器改为持久化扫描模式 |
+This release changes handshake identity only. Actual model ID maps and their encoding widths stay local and may differ from the peer. Successful handshake does not establish lobby or gameplay compatibility. Tests distinguish hash reconstruction, handshake, room entry and gameplay rather than treating them as equivalent.

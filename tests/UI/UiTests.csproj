@@ -1,0 +1,15 @@
+<Project Sdk="Godot.NET.Sdk/4.5.1">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <AssemblyName>UiTests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="ModListHider">
+      <HintPath>../../.godot/mono/temp/bin/Release/ModListHider.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <PackageReference Include="Lib.Harmony" Version="2.3.3" />
+  </ItemGroup>
+</Project>

@@ -22,7 +22,7 @@ namespace ModListHider.UI
 
         private static IEnumerable<MethodBase> TargetMethods()
         {
-            var t = AccessTools.TypeByName(TargetTypeName);
+            var t = Core.GameReflection.FindGameType(TargetTypeName);
             if (t == null)
                 yield break;
 
@@ -40,18 +40,27 @@ namespace ModListHider.UI
                 if (__instance is not Node screen)
                     return;
 
-                if (screen.FindChild(ToggleNodeName, true, false) != null)
-                    return;
-
                 Config.ModListHiderConfig.Instance.Load();
                 var vanilla = Config.ModListHiderConfig.Instance.VanillaMode;
 
-                var btn = new VanillaModeToggleNode { Name = ToggleNodeName };
-                btn.Configure(vanilla);
-                EnsureTogglePlacement(btn);
-                screen.AddChild(btn);
+                if (screen.FindChild(ToggleNodeName, true, false) == null)
+                {
+                    var btn = new VanillaModeToggleNode { Name = ToggleNodeName };
+                    btn.Configure(vanilla);
+                    EnsureTogglePlacement(btn);
+                    screen.AddChild(btn);
+                }
 
-                GD.Print($"[ModListHider] VanillaMode toggle attached. VanillaMode={vanilla}, parent={screen.GetType().Name}");
+                if (screen.FindChild("ForceHideToggle", true, false) == null)
+                {
+                    var force = new ForceHideToggleNode { Name = "ForceHideToggle", ZIndex = 80 };
+                    force.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
+                    force.OffsetLeft = 76f;
+                    force.OffsetTop = 18f;
+                    force.OffsetRight = 286f;
+                    force.OffsetBottom = 66f;
+                    screen.AddChild(force);
+                }
             }
             catch (Exception ex)
             {

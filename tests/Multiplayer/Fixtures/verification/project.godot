@@ -1,0 +1,13 @@
+config_version=5
+
+[application]
+config/name="MLHFixtureVerifier"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="MLHFixtureVerifier"
+run/main_scene="res://Verify.tscn"
+
+[dotnet]
+project/assembly_name="FixtureVerifier"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"

@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'FixtureVerifier'">
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GameSdkDir Condition="'$(GameSdkDir)' == ''">D:\A-Developing\tools\sts2_sdk_by_version\v0.113.0+build26625880</GameSdkDir>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <OutputPath>$(MSBuildThisFileDirectory)artifacts/$(MSBuildProjectName)/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'FixtureVerifier'">
+    <Reference Include="sts2" HintPath="$(GameSdkDir)/sts2.dll" Private="false" />
+    <Reference Include="GodotSharp" HintPath="$(GameSdkDir)/GodotSharp.dll" Private="false" />
+  </ItemGroup>
+</Project>

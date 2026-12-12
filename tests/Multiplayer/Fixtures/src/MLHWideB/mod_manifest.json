@@ -1,0 +1,12 @@
+{
+  "id": "MLHWideB",
+  "name": "MLH Multiplayer Fixture MLHWideB",
+  "author": "ModListHider local tests",
+  "description": "Local-only multiplayer content fixture. No resources or gameplay hooks.",
+  "version": "1.0.0",
+  "has_pck": false,
+  "has_dll": true,
+  "affects_gameplay": true,
+  "min_game_version": "0.113.0",
+  "dependencies": []
+}

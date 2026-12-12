@@ -1,0 +1,10 @@
+{
+  "id": "MlhMultiplayerProbe",
+  "name": "ModListHider local multiplayer test observer",
+  "version": "1.0.0",
+  "author": "@Bilibili我叫煎包",
+  "has_dll": true,
+  "has_pck": false,
+  "affects_gameplay": false,
+  "min_game_version": "0.113.0"
+}

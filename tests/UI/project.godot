@@ -1,0 +1,17 @@
+config_version=5
+
+[application]
+config/name="ModListHiderUiTests"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="ModListHiderUiTests"
+run/main_scene="res://Runner.tscn"
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+
+[dotnet]
+project/assembly_name="UiTests"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"

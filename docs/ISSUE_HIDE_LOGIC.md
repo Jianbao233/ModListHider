@@ -1,4 +1,6 @@
-# ModListHider — 隐藏功能在最新版游戏（0.107.1）下的真实生效矩阵
+# ModListHider — 0.107.1 历史隐藏行为分析
+
+> 历史记录：下文基于 2026-06-19 的旧协议及旧实现，不能用于判断 0.4.0 或现代游戏构建。当前实现与范围请参阅 ../README.md、ARCHITECTURE.md 和 VALIDATION.md。0.4.0 新增可选强制 hash 投影；现代算法会区分部分 affectsGameplay 内容，与下文旧算法不同。
 
 分析日期 2026-06-19 | 反编译档 `Tools/sts.dll历史存档/sts2_decompiled20260619/`
 

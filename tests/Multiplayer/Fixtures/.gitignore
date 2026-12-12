@@ -1,0 +1,5 @@
+artifacts/
+obj/
+.godot/
+bin/
+*.log

@@ -4,11 +4,13 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <RootNamespace>ModListHider</RootNamespace>
     <AssemblyName>ModListHider</AssemblyName>
-    <Version>0.3.2</Version>
-    <FileVersion>0.3.2</FileVersion>
-    <AssemblyVersion>0.3.2</AssemblyVersion>
+    <Version>0.4.0</Version>
+    <FileVersion>0.4.0</FileVersion>
+    <AssemblyVersion>0.4.0</AssemblyVersion>
+    <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="src/Stubs.cs;tests/**/*.cs" />
     <PackageReference Include="Lib.Harmony" Version="2.3.3" />
   </ItemGroup>
 </Project>

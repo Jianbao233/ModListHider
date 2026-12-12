@@ -1,155 +1,79 @@
-# 联机屏蔽 / MP Mod Hider + Vanilla Mode
+# 联机屏蔽 / MP Mod Hider
 
-**当前版本 v0.3.1**
+版本 **0.4.0**。在游戏的模组管理页面选择要从联机握手隐藏的 Mod；本地 Mod 继续运行。
 
-> English documentation below.
+## 使用
 
----
+- **小眼睛**：按 Mod 选择隐藏，设置使用 manifest ID 保存。
+- **大眼睛 / 全部隐藏**：隐藏所有 Mod，关闭后恢复小眼睛的选择。
+- **强制隐藏**：默认关闭。开启后，在支持的游戏构建中，联机名单与模型数据库 hash 都按隐藏后的内容生成。设置在下一次建房、入房时生效。
 
-## 功能说明
+普通隐藏仅过滤名单，不改变 hash；会改变玩法内容或增加内容的 Mod 即使名字已经隐藏，仍可能因内容 hash 不一致而被拒绝。强制隐藏进一步尝试排除所选隐藏 Mod 对联机内容 hash 的影响，让额外安装这些 Mod 的本机也能尝试与未安装它们的玩家建房或入房。只打开强制隐藏不会自动选择隐藏项，需要先用小眼睛选择，或用大眼睛隐藏全部。强制隐藏以通过名单和 hash 的入房检查为目标，不保证房间、选人、开局、战斗、存档重连的实际兼容性。不同步、断连和内容解析失败由玩家自行承担。
 
-本 Mod 为 **杀戮尖塔 2（Slay the Spire 2）** 的联机模组管理界面提供两个增强功能：
+示例：双方都安装 A，本机额外安装 B。关闭 B 的小眼睛并开启强制隐藏后，本机将尝试按 A 的名单和数据库 hash 握手。加入原版房间时，可同时开启大眼睛和强制隐藏。
 
-### 1. 单个 Mod 显示/隐藏（眼睛图标）
-在模组管理页面，每行 Mod 右侧有一个**眼睛图标**：
-- **睁开（青色）**：联机时向对方显示此 Mod
-- **闭上（红色）**：联机时在对方看到的 Mod 列表中**隐藏**此 Mod
+**重要边界**：隐藏后的可见 Mod 及其内容仍需与对端一致。隐藏不等于卸载，也不会补齐对方独有的内容或跨游戏版本兼容。额外内容可能已经改变共同模型的网络编号和编码位宽，因此即使未使用隐藏内容，也可能在选人或开局时失败。
 
-状态会在进入模组管理页面时**自动恢复**（基于上次退出时的设置）。
+## 支持范围
 
-### 2. 原版模式（大眼睛图标）
-模组管理页面**左上角**有一个额外的**大眼睛图标**，控制**原版模式（Vanilla Mode）**：
+| 游戏协议 | 普通隐藏 | 强制隐藏 |
+|---|---|---|
+| 现代 PeerVersionInfo 协议（0.111.0 Build24724944、0.113.0 Build26625880） | 支持 | 按 API 能力及实时 hash 自校验启用 |
+| 旧 InitialGameInfoMessage 协议（包括 0.107.1） | 保留 | 不支持，按钮显示不可用 |
 
-| 状态 | 图标颜色 | 效果 |
-|------|----------|------|
-| 原版模式 **关闭** | 青色 / 睁眼 | 各 Mod 行右侧小眼睛控制该 Mod 是否在联机列表中显示（原有行为） |
-| 原版模式 **开启** | 红色 / 闭眼 | 联机握手时向对方报告**没有任何 Mod**（欺骗服务端检测）；你仍可以正常使用所有本地 Mod（皮肤、界面增强等） |
+现代强制模式先用完整本地数据重算并核对原生 hash；若算法、归属或 API 不符合预期，本次身份信息保持原值，并在按钮提示和日志显示原因。不会吞掉真正的版本不一致检查。
 
-> **何时使用：**
-> - 若要与**未装任何 Mod 的原版玩家**联机，或**加入他们的房间**，请开启此模式。
-> - 如果仅想对特定 Mod 隐藏，使用各行右侧的小眼睛图标即可，无需开启原版模式。
+## 安装与配置
 
----
+将发行包内的 ModListHider 文件夹放到游戏 mods 目录。DLL 与 mod_manifest.json 为必需文件，不依赖 PCK。启用 Mod 后进入模组管理页设置。原配置继续兼容，新开关默认关闭。
 
-## 安装方式
+配置位于游戏用户目录的 ModListHider/hidden_mods.json：
 
-1. 下载本 Release 的 `ModListHider-v0.3.1.zip`
-2. 解压，将 `ModListHider.dll` 和 `mod_manifest.json` 放入：
-   ```
-   <你的SlayTheSpire2安装目录>\steamapps\common\Slay the Spire 2\mods\ModListHider\
-   ```
-3. 启动游戏，在模组管理页面确认 Mod 已启用
+~~~json
+{
+  "hidden_mods": ["ExampleModId"],
+  "vanilla_mode": false,
+  "force_hide_enabled": false,
+  "debug_mode": false
+}
+~~~
 
----
+保存通过临时文件原子替换；坏 JSON 保留上次有效的内存配置。握手捕获自己的设置快照，已建立的连接不随 UI 修改而变动。
 
-## 已知限制
+## 构建与验证
 
-- **本地 Mod 效果**：原版模式开启时，本地 Mod（如皮肤、界面增强）**仍然会在你的客户端正常运行**，只是联机时对方不会在你的列表中看到这些 Mod。
-- **对方 Mod 不影响你**：原版模式只影响**你自己的** Mod 列表显示，不影响对方装了什么 Mod。
-- 不支持在游戏中途切换原版模式，建议在**进入联机房间前**设置好，**联机过程中不要改动**。
+.NET 9 / Godot.NET SDK 4.5.1 / Harmony 2.3.3。
 
----
+~~~powershell
+dotnet build .\ModListHider.csproj -c Release
+.\package-release.ps1
+~~~
 
-## 文件结构
+package-release.ps1 只构建并更新本地 staging 和 ZIP，默认不部署游戏、不启动游戏、不上传工坊。历史 build.ps1 带本机自动部署副作用，请按需使用。
 
-```
-ModListHider/
-├── mod_manifest.json    ← Mod 清单，游戏加载用
-├── ModListHider.dll     ← 编译后的程序集
-├── README.md            ← 本说明文件
-└── toRelease/          ← 各版本 Release zip 发布包
-    └── ModListHider-v0.3.1.zip
-```
+独立 Godot 无窗口集成测试见 tests/Integration。它直接引用游戏 SDK 并调用真实 hash/握手实现，使用独立测试项目，不读取日常游戏存档。具体证据及未验收范围见源码仓的 docs/VALIDATION.md。
 
----
+## 0.4.0 变更
 
-## 致谢
-
-- 本 Mod 使用 [Lib.Harmony](https://github.com/pardeike/Harmony) 实现热补丁
-- 杀戮尖塔 2 Mod 开发社区
+- 新增强制隐藏总开关，旧配置默认关闭。
+- 现代握手改接 PeerVersionInfo.LocalDefault，统一处理两类名单与投影 hash。
+- 重算遵循游戏真实 ContentSorter 顺序，覆盖模型、保存属性和纪元；先自校验再替换。
+- 维持完整本地模型、NetId 映射、原生 Hash 和 manifest；不改写其他 Mod 文件。
+- 旧协议继续普通名单过滤，明确不支持强制模式。
+- 不再编译游戏类型占位符；反射只从实际 sts2 程序集解析类型。
 
 ---
 
----
+# MP Mod Hider — English
 
-# MP Mod Hider + Vanilla Mode (English)
+**Version 0.4.0.** Hide selected mods from multiplayer handshake lists while keeping them active locally.
 
-**Current version v0.3.1**
+- Small eyes select individual mods; the large eye hides all mods.
+- **Force Hide**, off by default, also projects the model database hash without selected hidden content on supported modern builds.
+- Settings apply to the next host/join attempt. Existing connections keep their captured identity.
 
----
+Ordinary hiding only removes mod names; an extra gameplay/content mod can still cause a content-hash rejection. Force Hide also attempts to exclude the selected hidden mods from the advertised content hash, allowing host/join attempts with players who lack them. The switch alone does not select mods: first use the small eyes, or the large eye for all. Both peers must still agree on the remaining visible content. Force Hide attempts to pass list/hash checks; it does not guarantee a functioning lobby, character selection, run, save or reconnect. Players accept responsibility for desyncs and disconnects. Extra local content can shift shared model network IDs or bit widths even when the extra content is never used.
 
-## Features
+Modern support is capability-checked and requires reconstructed unfiltered hash to equal the native hash. Unsupported or changed algorithms keep the original identity and report a diagnostic. Genuine game-version mismatches remain rejected. The 0.107.1 legacy protocol retains list-only hiding.
 
-### 1. Per-Mod Eye Icons
-Each mod row in the modding screen has a small **eye icon** on the right:
-- **Open (cyan)**: This mod is visible to multiplayer peers
-- **Closed (red)**: This mod is hidden from the multiplayer mod list shown to others
-
-Settings are **automatically restored** when you revisit the modding screen.
-
-### 2. Vanilla Mode (Large Eye Icon)
-A **large eye icon** in the **top-left corner** of the modding screen toggles **Vanilla Mode**:
-
-| State | Icon | Effect |
-|-------|------|--------|
-| Vanilla Mode **OFF** | Cyan / Open | Each mod's small eye icon controls its visibility in MP lists (existing behavior) |
-| Vanilla Mode **ON** | Red / Closed | MP handshake sends **no mods**; peers see you as an unmodded client. All local mods (skins, UI enhancements, etc.) still work for you |
-
-> **When to use:**
-> - Turn Vanilla Mode **ON** to join unmodded (vanilla) players or rooms.
-> - If you only want to hide specific mods from specific players, use the per-mod eye icons instead — no need to enable Vanilla Mode.
-
----
-
-## Installation
-
-1. Download `ModListHider-v0.3.1.zip` from this release
-2. Extract and place both files into:
-   ```
-   <YourSlayTheSpire2Path>\steamapps\common\Slay the Spire 2\mods\ModListHider\
-   ```
-   - `ModListHider.dll`
-   - `mod_manifest.json`
-3. Launch the game and verify the mod is enabled in the modding screen
-
----
-
-## Known Limitations
-
-- **Local mod effects**: When Vanilla Mode is ON, local mods (skins, UI tweaks, etc.) **still run normally on your client**; they are simply not reported to MP peers.
-- **Peer mods unaffected**: Vanilla Mode only affects **your own** mod list, not what other players have installed.
-- Do not toggle Vanilla Mode while already in a multiplayer session — configure it **before** entering the MP room.
-
----
-
-## Technical Details
-
-- Built with [Lib.Harmony](https://github.com/pardeike/Harmony) v2.3.3
-- Targets .NET 9 / Godot.NET SDK 4.5.1
-- `affects_gameplay: false` — this mod does not alter card values, combat mechanics, or run outcomes
-
----
-
-## Changelog
-
-### v0.3.1
-- **Fix**: Android 端入口点问题 —— 改用 `[ModuleInitializer]` 确保 DLL 加载时自动初始化（之前 Android 上眼睛图标和 Vanilla Mode 注入失效）
-- 保持与 PC 端行为一致
-
-### v0.3.0
-- **New**: Vanilla Mode — hide all mods from MP handshake to join vanilla players
-- Large eye toggle in top-left of modding screen (cyan = OFF, red = ON)
-- Hover tooltip in Chinese/English based on game language setting
-- `hidden_mods.json` now persists `vanilla_mode` state
-- Two patches: `InitialGameInfoFilterPatch` (vanilla join) + `ModListFilterPatch` (in-game MP list)
-
-### v0.2.x
-- Per-mod eye icons (hide individual mods from MP mod list)
-- Settings auto-saved to `hidden_mods.json`
-
----
-
-## Credits
-
-- [Lib.Harmony](https://github.com/pardeike/Harmony)
-- Slay the Spire 2 Modding Community
+Copy the release's ModListHider folder into the game's mods folder and enable the mod. The config adds force_hide_enabled to the existing hidden_mods.json, defaulting to false. No PCK is required. See docs/VALIDATION.md in the source repository for evidence and the remaining runtime acceptance scope.

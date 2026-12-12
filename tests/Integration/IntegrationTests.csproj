@@ -1,0 +1,27 @@
+<Project Sdk="Godot.NET.Sdk/4.5.1">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <AssemblyName>IntegrationTests</AssemblyName>
+    <RootNamespace>ModListHider.IntegrationTests</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <GameSdkDir Condition="'$(GameSdkDir)' == ''">D:\A-Developing\tools\sts2_sdk_by_version\v0.113.0+build26625880</GameSdkDir>
+    <GameDataDir Condition="'$(GameDataDir)' == ''">F:\Steam\steamapps\common\Slay the Spire 2\data_sts2_windows_x86_64</GameDataDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(LegacySmoke)' == 'true'">
+    <DefineConstants>$(DefineConstants);LEGACY_SMOKE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Runner.cs" Condition="'$(LegacySmoke)' == 'true'" />
+    <Reference Include="sts2" HintPath="$(GameSdkDir)/sts2.dll" Private="true" />
+    <Reference Include="0Harmony" HintPath="$(GameSdkDir)/0Harmony.dll" Private="true" />
+    <Reference Include="SmartFormat" HintPath="$(GameSdkDir)/SmartFormat.dll" Private="true" />
+    <Reference Include="Steamworks.NET" HintPath="$(GameSdkDir)/Steamworks.NET.dll" Private="true" />
+    <Reference Include="Sentry" HintPath="$(GameDataDir)/Sentry.dll" Private="true" />
+    <Reference Include="Sentry.Godot" HintPath="$(GameDataDir)/Sentry.Godot.dll" Private="true" />
+    <PackageReference Include="System.IO.Hashing" Version="9.0.4" />
+    <Compile Include="../../src/Core/*.cs" Link="Core/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Config/ModListHiderConfig.cs" Link="Config/ModListHiderConfig.cs" />
+  </ItemGroup>
+</Project>

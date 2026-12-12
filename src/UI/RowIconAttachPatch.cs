@@ -23,7 +23,7 @@ namespace ModListHider.UI
 
         private static IEnumerable<MethodBase> TargetMethods()
         {
-            var t = AccessTools.TypeByName(TargetTypeName);
+            var t = Core.GameReflection.FindGameType(TargetTypeName);
             if (t == null)
                 yield break;
 

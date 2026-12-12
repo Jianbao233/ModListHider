@@ -26,17 +26,19 @@ namespace ModListHider.Config
         public HashSet<string> HiddenModIds { get; private set; } = new(KeyComparer);
 
         /// <summary>
-        /// Vanilla Mode: when true, pretends no mods are loaded at all.
-        /// The multiplayer handshake sends null mod list, so vanilla players can join.
-        /// Individual eye icons still work (per-mod toggle) when this is false.
+        /// Hides every reported mod name. Database identity is handled separately by ForceHideEnabled.
         /// </summary>
         public bool VanillaMode { get; set; }
+
+        /// <summary>Opt-in projected multiplayer database identity; legacy migration leaves this disabled.</summary>
+        public bool ForceHideEnabled { get; set; }
 
         /// <summary>Verbose diagnostics switch for UI injection/layout issues.</summary>
         public bool DebugMode { get; set; }
 
         /// <summary>Path to the hidden_mods.json file.</summary>
         private readonly string _configPath;
+        private string? _lastReadError;
 
         private ModListHiderConfig()
         {
@@ -133,19 +135,25 @@ namespace ModListHider.Config
         }
 
         /// <summary>
-        /// Reloads hidden set from disk without clearing existing entries.
-        /// Used by hot-reload patches to pick up changes made during the session.
+        /// Reloads all saved settings, retaining the current state if parsing fails.
         /// </summary>
         public void ReloadFromDisk()
+        {
+            ReadFromDisk();
+        }
+
+        private bool ReadFromDisk()
         {
             try
             {
                 if (!File.Exists(_configPath))
-                    return;
+                    return false;
 
                 string json = File.ReadAllText(_configPath);
-                var doc = JsonDocument.Parse(json);
+                using var doc = JsonDocument.Parse(json);
                 var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                    throw new JsonException("Expected a settings object.");
 
                 var fresh = new HashSet<string>(KeyComparer);
                 if (root.TryGetProperty("hidden_mods", out var mods) && mods.ValueKind == JsonValueKind.Array)
@@ -161,16 +169,28 @@ namespace ModListHider.Config
                     }
                 }
 
-                // Merge: keep any entries added this session that aren't in the file yet
-                HiddenModIds.IntersectWith(fresh);
-                foreach (var id in fresh)
-                    HiddenModIds.Add(id);
+                // Publish only after successful parsing. Missing new flags keep the legacy OFF default.
+                var vanilla = ReadFlag(root, "vanilla_mode");
+                var force = ReadFlag(root, "force_hide_enabled");
+                var debug = ReadFlag(root, "debug_mode");
+                HiddenModIds = fresh;
+                VanillaMode = vanilla;
+                ForceHideEnabled = force;
+                DebugMode = debug;
+                _lastReadError = null;
+                return true;
             }
             catch (Exception ex)
             {
-                GD.PrintErr($"[ModListHider] ReloadFromDisk failed: {ex.Message}");
+                if (!string.Equals(_lastReadError, ex.Message, StringComparison.Ordinal))
+                    GD.PrintErr($"[ModListHider] Config read failed: {ex.Message}");
+                _lastReadError = ex.Message;
+                return false;
             }
         }
+
+        private static bool ReadFlag(JsonElement root, string name) =>
+            root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
 
         public void SetHidden(string modId, bool hidden)
         {
@@ -192,77 +212,60 @@ namespace ModListHider.Config
 
         public void ToggleHidden(string modId)
         {
-            if (HiddenModIds.Contains(modId))
-                SetHidden(modId, false);
-            else
-                SetHidden(modId, true);
+            SetHidden(modId, !IsHidden(modId));
         }
 
         public void Load()
         {
-            try
+            if (!File.Exists(_configPath))
             {
-                if (!File.Exists(_configPath))
-                {
-                    GD.Print($"[ModListHider] No config at {_configPath}, starting fresh.");
-                    MergeNoClientCheatsConfig();
-                    return;
-                }
-
-                string json = File.ReadAllText(_configPath);
-                var doc = JsonDocument.Parse(json);
-                var root = doc.RootElement;
-
-                HiddenModIds.Clear();
-                if (root.TryGetProperty("hidden_mods", out var mods) && mods.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var item in mods.EnumerateArray())
-                    {
-                        if (item.ValueKind == JsonValueKind.String)
-                        {
-                            var key = NormalizeKey(item.GetString());
-                            if (!string.IsNullOrEmpty(key))
-                                HiddenModIds.Add(key);
-                        }
-                    }
-                }
-
-                // Load VanillaMode flag
-                VanillaMode = root.TryGetProperty("vanilla_mode", out var vm)
-                    && vm.ValueKind == JsonValueKind.True;
-
-                DebugMode = root.TryGetProperty("debug_mode", out var dm)
-                    && dm.ValueKind == JsonValueKind.True;
-
-                GD.Print($"[ModListHider] Config loaded. Hidden mods: {HiddenModIds.Count}, VanillaMode: {VanillaMode}, DebugMode: {DebugMode}");
+                MergeNoClientCheatsConfig();
+                return;
             }
-            catch (Exception ex)
-            {
-                GD.PrintErr($"[ModListHider] Config.Load failed: {ex.Message}");
-            }
+            ReadFromDisk();
         }
 
         public void Save()
         {
+            string? temporaryPath = null;
             try
             {
-                string dir = Path.GetDirectoryName(_configPath);
-                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                string? dir = Path.GetDirectoryName(_configPath);
+                if (!string.IsNullOrEmpty(dir))
                     Directory.CreateDirectory(dir);
 
-                var obj = new ConfigData { 
+                var obj = new ConfigData {
                     hidden_mods = new List<string>(HiddenModIds),
                     vanilla_mode = VanillaMode,
+                    force_hide_enabled = ForceHideEnabled,
                     debug_mode = DebugMode
                 };
+                obj.hidden_mods.Sort(StringComparer.OrdinalIgnoreCase);
                 var options = new JsonSerializerOptions { WriteIndented = true };
                 string json = JsonSerializer.Serialize(obj, options);
-                File.WriteAllText(_configPath, json);
+                temporaryPath = _configPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                File.WriteAllText(temporaryPath, json);
+                File.Move(temporaryPath, _configPath, overwrite: true);
+                _lastReadError = null;
             }
             catch (Exception ex)
             {
-                GD.PrintErr($"[ModListHider] Config.Save failed: {ex.Message}");
+                GD.PrintErr($"[ModListHider] Config.Save failed; previous file retained: {ex.Message}");
             }
+            finally
+            {
+                if (temporaryPath != null)
+                {
+                    try { File.Delete(temporaryPath); }
+                    catch { /* Preserve the original save failure. */ }
+                }
+            }
+        }
+
+        public void SetForceHideEnabled(bool on)
+        {
+            ForceHideEnabled = on;
+            Save();
         }
 
         public void SetVanillaMode(bool on)
@@ -291,7 +294,7 @@ namespace ModListHider.Config
                 if (!File.Exists(nccPath)) return;
 
                 string json = File.ReadAllText(nccPath);
-                var doc = JsonDocument.Parse(json);
+                using var doc = JsonDocument.Parse(json);
                 var root = doc.RootElement;
 
                 if (root.TryGetProperty("hide_from_mod_list", out var hidden)
@@ -326,6 +329,9 @@ namespace ModListHider.Config
 
             [JsonPropertyName("vanilla_mode")]
             public bool vanilla_mode { get; set; }
+
+            [JsonPropertyName("force_hide_enabled")]
+            public bool force_hide_enabled { get; set; }
 
             [JsonPropertyName("debug_mode")]
             public bool debug_mode { get; set; }
