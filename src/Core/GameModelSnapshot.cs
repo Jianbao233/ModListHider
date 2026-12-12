@@ -6,6 +6,12 @@ using System.Reflection;
 
 namespace ModListHider.Core;
 
+internal sealed class UnknownContentException(Type type)
+    : InvalidOperationException($"Unassociated content assembly: {type.Assembly.GetName().Name}, type: {type.FullName}")
+{
+    public string Content { get; } = $"{type.Assembly.GetName().Name} / {type.Name}";
+}
+
 internal sealed class GameModelSnapshot
 {
     public IReadOnlyList<ModelHashEntry> Models { get; }
@@ -83,7 +89,7 @@ internal sealed class GameModelSnapshot
         {
             var type = (Type)GameReflection.Read(item, "type")!;
             if (type.Assembly != GameReflection.Require("MegaCrit.Sts2.Core.Models.ModelDb").Assembly)
-                throw new InvalidOperationException("Unassociated content assembly: " + type.Assembly.GetName().Name);
+                throw new UnknownContentException(type);
             return (null, true);
         }
         var manifest = GameReflection.Read(mod, "manifest")

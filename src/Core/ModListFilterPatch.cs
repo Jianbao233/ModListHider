@@ -1,4 +1,5 @@
 using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -21,5 +22,9 @@ internal static class ModListFilterPatch
         }
     }
     private static bool Prepare() => TargetMethods().Any();
-    private static void Postfix(ref List<string>? __result) => __result = HandshakeIdentity.ReadPolicy().Filter(__result);
+    private static void Postfix(ref List<string>? __result)
+    {
+        try { __result = HandshakeIdentity.ReadPolicy().Filter(__result); }
+        catch (Exception ex) { HandshakeIdentity.WriteLog("Legacy filter unavailable: " + ex.GetBaseException().Message, true); }
+    }
 }

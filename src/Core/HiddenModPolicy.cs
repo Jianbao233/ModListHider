@@ -1,35 +1,44 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
+using System.Reflection;
 
 namespace ModListHider.Core;
 
 internal sealed class HiddenModPolicy
 {
-    private readonly HashSet<string> _ids;
+    private readonly HashSet<string> _ids = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _hiddenEntries = new(StringComparer.Ordinal);
     public bool HideAll { get; }
     public bool Force { get; }
-    public bool HasSelection => HideAll || _ids.Count > 0;
+    public bool HasSelection => HideAll || _hiddenEntries.Count > 0;
+
     public HiddenModPolicy(IEnumerable<string> ids, bool hideAll, bool force)
     {
-        _ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var id in ids) if (!string.IsNullOrWhiteSpace(id)) _ids.Add(id.Trim());
+        foreach (var id in ids)
+            if (!string.IsNullOrWhiteSpace(id)) _ids.Add(id.Trim());
         HideAll = hideAll;
         Force = force;
+        if (hideAll || _ids.Count == 0) return;
+
+        // The native lists use the raw manifest version, including null, metadata and
+        // non-semver strings. Neither a dash in an ID nor a version prefix is a delimiter here.
+        var manager = GameReflection.Require("MegaCrit.Sts2.Core.Modding.ModManager");
+        var getter = manager.GetMethod("GetLoadedMods", BindingFlags.Public | BindingFlags.Static,
+            null, Type.EmptyTypes, null) ?? throw new MissingMethodException(manager.FullName, "GetLoadedMods");
+        var visibleEntries = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var mod in (IEnumerable)getter.Invoke(null, null)!)
+        {
+            var manifest = GameReflection.Read(mod, "manifest");
+            if (manifest == null || GameReflection.Read(manifest, "id") is not string id) continue;
+            var entry = id + "-" + GameReflection.Read(manifest, "version");
+            (HidesMod(id) ? _hiddenEntries : visibleEntries).Add(entry);
+        }
+        // Ambiguous wire names must not remove a visible mod.
+        _hiddenEntries.ExceptWith(visibleEntries);
     }
-    public bool HidesMod(string id) => HideAll || _ids.Contains(id);
-    public bool HidesEntry(string entry)
-    {
-        if (HideAll) return true;
-        if (entry == null) return false;
-        entry = entry.Trim();
-        if (_ids.Contains(entry)) return true;
-        foreach (var id in _ids)
-            if (entry.StartsWith(id + "-", StringComparison.OrdinalIgnoreCase)
-                && Regex.IsMatch(entry.Substring(id.Length + 1), @"^\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.-]+)?$"))
-                return true;
-        return false;
-    }
-    public List<string>? Filter(List<string>? input) => input == null
-        ? null : input.FindAll(entry => !HidesEntry(entry));
+
+    public bool HidesMod(string id) => HideAll || _ids.Contains(id.Trim());
+    public List<string>? Filter(List<string>? input) =>
+        input?.FindAll(entry => !HideAll && !_hiddenEntries.Contains(entry));
 }

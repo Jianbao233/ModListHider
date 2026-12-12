@@ -10,7 +10,23 @@ namespace ModListHider.Core;
 internal static class HandshakeIdentity
 {
     private static GameModelSnapshot? _snapshot;
-    public static string LastStatus { get; private set; } = "强制隐藏尚未用于联机 / Not applied to a connection yet.";
+    public static string LastStatus { get; private set; } = "Not used yet";
+    private static string _lastChinese = "尚未尝试联机";
+    public static string Status(bool chinese) => chinese ? _lastChinese : LastStatus;
+    public static bool Failed { get; private set; }
+    internal static event Action? FailureReported;
+
+    private static void Report(string zh, string en, Exception? failure = null)
+    {
+        _lastChinese = zh;
+        LastStatus = en;
+        Failed = failure != null;
+        WriteLog(failure == null ? en : $"{en} ({failure.GetBaseException().Message})", Failed);
+        if (!Failed) return;
+        try { FailureReported?.Invoke(); }
+        catch (Exception ex) { WriteLog("Notice unavailable: " + ex.Message, true); }
+    }
+
     public static bool HasModernHandshake => GameReflection.FindGameType("MegaCrit.Sts2.Core.Multiplayer.PeerVersionInfo")
         ?.GetMethod("LocalDefault", BindingFlags.Public | BindingFlags.Static) != null;
     public static bool SupportsForceHide => HasModernHandshake
@@ -35,34 +51,46 @@ internal static class HandshakeIdentity
             var type = original.GetType();
             var gameplay = type.GetField("gameplayAffectingMods") ?? throw new MissingFieldException(type.FullName, "gameplayAffectingMods");
             var other = type.GetField("otherMods") ?? throw new MissingFieldException(type.FullName, "otherMods");
-            var hashField = type.GetField("idDatabaseHash") ?? throw new MissingFieldException(type.FullName, "idDatabaseHash");
-            var filteredGameplay = policy.Filter((List<string>?)gameplay.GetValue(original));
-            var filteredOther = policy.Filter((List<string>?)other.GetValue(original));
-            uint originalHash = (uint)hashField.GetValue(original)!;
-            uint projectedHash = originalHash;
-            if (policy.Force && policy.HasSelection)
+            // Commit the list-only result first. Hash projection may fail independently.
+            var result = RuntimeHelpers.GetObjectValue(original);
+            gameplay.SetValue(result, policy.Filter((List<string>?)gameplay.GetValue(original)));
+            other.SetValue(result, policy.Filter((List<string>?)other.GetValue(original)));
+            if (!policy.Force || !policy.HasSelection)
+            {
+                if (!policy.HasSelection) Report("未选择已加载的模组", "No loaded mods selected");
+                else Report("仅隐藏名单", "List hiding only");
+                return result;
+            }
+
+            try
             {
                 if (!SupportsForceHide) throw new NotSupportedException("This build does not support force hiding.");
+                var hashField = type.GetField("idDatabaseHash") ?? throw new MissingFieldException(type.FullName, "idDatabaseHash");
+                uint originalHash = (uint)hashField.GetValue(original)!;
                 if (_snapshot == null || _snapshot.NativeHash != originalHash) _snapshot = GameModelSnapshot.Capture();
                 if (_snapshot.NativeHash != originalHash)
-                    throw new InvalidOperationException("Another patch replaced the handshake hash; cannot reconstruct its algorithm.");
-                projectedHash = HashProjection.Compute(_snapshot.Models, _snapshot.Epochs, policy.HidesMod);
+                    throw new InvalidOperationException("Another patch replaced the handshake hash.");
+                var projectedHash = HashProjection.Compute(_snapshot.Models, _snapshot.Epochs, policy.HidesMod);
+                hashField.SetValue(result, projectedHash);
+                Report("已应用强制隐藏", "Force Hide applied");
+                WriteLog($"Handshake hash: {originalHash} -> {projectedHash}");
             }
-            // Atomic value copy and cloned lists; never overwrite shared native state.
-            var result = RuntimeHelpers.GetObjectValue(original);
-            gameplay.SetValue(result, filteredGameplay);
-            other.SetValue(result, filteredOther);
-            hashField.SetValue(result, projectedHash);
-            LastStatus = policy.Force && policy.HasSelection
-                ? $"强制隐藏已应用 / Applied: {originalHash} → {projectedHash}"
-                : "普通名单隐藏 / List hiding only";
-            WriteLog($"{LastStatus}; gameplay={filteredGameplay?.Count ?? 0}, other={filteredOther?.Count ?? 0}. Connection snapshot captured.");
+            catch (Exception ex)
+            {
+                var cause = ex.GetBaseException();
+                var (zh, en) = cause switch
+                {
+                    UnknownContentException unknown => ($"无法确定内容归属：{unknown.Content}", $"Unknown content owner: {unknown.Content}"),
+                    NotSupportedException or MissingMemberException => ("当前游戏接口不支持", "Unsupported game API"),
+                    _ => ("内容校验失败，详见游戏日志", "Content check failed. See game log.")
+                };
+                Report("强制隐藏失败，已保留名单隐藏。" + zh, "Force Hide failed. List hiding only. " + en, cause);
+            }
             return result;
         }
         catch (Exception ex)
         {
-            LastStatus = "强制隐藏未应用 / Identity unchanged: " + ex.GetBaseException().Message;
-            WriteLog(LastStatus, true);
+            Report("名单隐藏失败，已保留原始名单，详见游戏日志", "List filtering failed. Original lists retained. See game log.", ex);
             return original;
         }
     }
@@ -78,9 +106,8 @@ internal static class HandshakeIdentity
                 if (field?.FieldType == typeof(List<string>))
                     field.SetValue(result, policy.Filter((List<string>?)field.GetValue(result)));
             }
-            LastStatus = policy.Force
-                ? "此游戏版本仅支持名单隐藏 / Force hiding unsupported on this build."
-                : "普通名单隐藏 / List hiding only";
+            if (policy.Force) Report("此版本仅支持名单隐藏", "Force hiding unsupported on this build.");
+            else Report("仅隐藏名单", "List hiding only");
             return result;
         }
         catch (Exception ex)

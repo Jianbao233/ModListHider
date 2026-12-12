@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using Godot;
 
 namespace ModListHider.Config
@@ -15,10 +14,6 @@ namespace ModListHider.Config
     internal sealed class ModListHiderConfig
     {
         private static readonly StringComparer KeyComparer = StringComparer.OrdinalIgnoreCase;
-        private static readonly Regex VersionedModEntryRegex = new(
-            @"^(?<id>.+)-(?<ver>\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.-]+)?)$",
-            RegexOptions.Compiled);
-
         private static readonly ModListHiderConfig _instance = new ModListHiderConfig();
         public static ModListHiderConfig Instance => _instance;
 
@@ -85,53 +80,9 @@ namespace ModListHider.Config
             return true;
         }
 
-        /// <summary>
-        /// 联机侧条目常为 <c>ManifestId-1.0.0</c>，而 UI 存的是 manifest 的 <c>id</c>（无版本）。
-        /// 用精确匹配 +「隐藏 id + '-' + 版本号」匹配，避免 Contains 对不上。
-        /// </summary>
-        public bool ShouldStripFromMultiplayerList(string entry)
-        {
-            var normalizedEntry = NormalizeKey(entry);
-            if (string.IsNullOrEmpty(normalizedEntry))
-                return false;
-            if (HiddenModIds.Contains(normalizedEntry))
-                return true;
-
-            var baseId = TryExtractBaseModId(normalizedEntry);
-            if (!string.IsNullOrEmpty(baseId) && HiddenModIds.Contains(baseId))
-                return true;
-
-            foreach (var h in HiddenModIds)
-            {
-                if (string.IsNullOrEmpty(h) || normalizedEntry.Length <= h.Length + 1)
-                    continue;
-                if (!normalizedEntry.StartsWith(h + "-", StringComparison.OrdinalIgnoreCase))
-                    continue;
-                var suffix = normalizedEntry.Substring(h.Length + 1);
-                if (LooksLikeVersionSuffix(suffix))
-                    return true;
-            }
-
-            return false;
-        }
-
         private static string NormalizeKey(string? raw)
         {
             return raw?.Trim() ?? string.Empty;
-        }
-
-        private static string TryExtractBaseModId(string entry)
-        {
-            var match = VersionedModEntryRegex.Match(entry);
-            if (!match.Success)
-                return entry;
-            return NormalizeKey(match.Groups["id"].Value);
-        }
-
-        /// <summary>Suffix after "ModId-" when it looks like a version token (e.g. 1.0.0-beta.1).</summary>
-        private static bool LooksLikeVersionSuffix(string s)
-        {
-            return Regex.IsMatch(s, @"^\d+(\.\d+)*(?:[-+][0-9A-Za-z.-]+)?$");
         }
 
         /// <summary>

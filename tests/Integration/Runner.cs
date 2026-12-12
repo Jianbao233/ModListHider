@@ -328,8 +328,9 @@ public partial class Runner : Node
         replacedHash.idDatabaseHash ^= 1;
         var rejected = ApplyIdentity(replacedHash);
         Equal("unrecognized handshake hash is retained by atomic fallback", replacedHash.idDatabaseHash, rejected.idDatabaseHash);
-        Equal("atomic fallback preserves original gameplay list", 2, rejected.gameplayAffectingMods!.Count);
-        Check("atomic fallback records unavailable status", HandshakeIdentity.LastStatus.Contains("Identity unchanged", StringComparison.Ordinal));
+        Equal("replaced hash retains filtered list", "SharedA-1.2.3", string.Join(",", rejected.gameplayAffectingMods!));
+        Equal("original gameplay list is untouched", 2, replacedHash.gameplayAffectingMods!.Count);
+        Check("atomic fallback records unavailable status", HandshakeIdentity.Failed && HandshakeIdentity.LastStatus.Contains("List hiding only", StringComparison.Ordinal));
         Check("atomic fallback preserves all native caches", before == NativeCacheState());
         InvalidateIdentity();
     }
@@ -373,7 +374,58 @@ public partial class Runner : Node
         Equal("linked Harmony vanilla hash excludes all Mod contributions", HashProjection.Compute(snapshot.Models, snapshot.Epochs, _ => true), vanilla.idDatabaseHash);
         Check("actual Harmony projection preserves all native caches", before == NativeCacheState());
         cfg.VanillaMode = false;
+        TestFallbackAndVersionFormats();
         harmony.UnpatchAll("ModListHider.IntegrationTests");
+    }
+
+    private void TestFallbackAndVersionFormats()
+    {
+        var cfg = ModListHiderConfig.Instance;
+        cfg.HiddenModIds.Clear();
+        cfg.HiddenModIds.Add("ExtraB");
+        cfg.HiddenModIds.Add("CosmeticC");
+        cfg.ForceHideEnabled = true;
+        GameAssemblyInfo.MockTypes!.Remove(typeof(ExtraBModel));
+        try
+        {
+            InvalidateIdentity();
+            var fallback = PeerVersionInfo.LocalDefault();
+            Equal("unknown owner leaves only shared mod", "SharedA-1.2.3", string.Join(",", fallback.gameplayAffectingMods!));
+            Equal("unknown owner still hides cosmetics", 0, fallback.otherMods!.Count);
+            Equal("unknown owner retains original hash", ModelIdSerializationCache.Hash, fallback.idDatabaseHash);
+            Check("fallback names offending content", HandshakeIdentity.Failed && HandshakeIdentity.Status(true).Contains(nameof(ExtraBModel)));
+            ExpectHandshake("unknown owner no longer leaks hidden entry", HandshakeStatus.VersionMismatch, fallback, RemoteIdentity(), NetGameType.Client);
+            cfg.VanillaMode = true;
+            var all = PeerVersionInfo.LocalDefault();
+            Check("hide-all survives projection failure", all.gameplayAffectingMods!.Count == 0 && all.otherMods!.Count == 0 && all.idDatabaseHash == ModelIdSerializationCache.Hash);
+        }
+        finally
+        {
+            GameAssemblyInfo.MockTypes[typeof(ExtraBModel)] = (_hidden, false);
+            cfg.VanillaMode = false;
+            InvalidateIdentity();
+        }
+
+        foreach (var version in new string?[] { "v1.0.0", "1.0.0-beta+7", "x", null, "" })
+        {
+            _hidden.manifest!.version = version;
+            _cosmetic.manifest!.version = version;
+            cfg.ForceHideEnabled = false;
+            var ordinary = PeerVersionInfo.LocalDefault();
+            Check("ordinary hides raw versions " + version, ordinary.gameplayAffectingMods!.SequenceEqual(new[]{"SharedA-1.2.3"})
+                && ordinary.otherMods!.Count == 0 && ordinary.idDatabaseHash == ModelIdSerializationCache.Hash);
+            cfg.HiddenModIds.Remove("CosmeticC");
+            cfg.ForceHideEnabled = true;
+            var forced = PeerVersionInfo.LocalDefault();
+            Check("force recovers after fallback " + version, !HandshakeIdentity.Failed);
+            ExpectHandshake("force raw version " + version, HandshakeStatus.Success, forced, RemoteIdentity(), NetGameType.Client);
+            cfg.HiddenModIds.Add("CosmeticC");
+        }
+        _hidden.manifest!.version = _cosmetic.manifest!.version = "1.2.3";
+        _shared.manifest!.id = "ExtraB-2";
+        cfg.ForceHideEnabled = false;
+        Check("numeric suffix of visible ID survives", PeerVersionInfo.LocalDefault().gameplayAffectingMods!.SequenceEqual(new[]{"ExtraB-2-1.2.3"}));
+        _shared.manifest!.id = "SharedA";
     }
 
     private static bool GameVersionFixturePrefix(ref string __result)
