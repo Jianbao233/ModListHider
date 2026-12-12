@@ -11,9 +11,10 @@ namespace ModListHider.UI
         public override void _Ready()
         {
             ToggleMode = true;
+            MouseDefaultCursorShape = CursorShape.PointingHand;
             FocusMode = FocusModeEnum.None;
             MouseFilter = MouseFilterEnum.Stop;
-            CustomMinimumSize = new Vector2(210f, 48f);
+            CustomMinimumSize = new Vector2(180f, 44f);
             _supported = Core.HandshakeIdentity.SupportsForceHide;
             SetPressedNoSignal(Config.ModListHiderConfig.Instance.ForceHideEnabled);
             Toggled += OnToggled;
@@ -40,8 +41,8 @@ namespace ModListHider.UI
         {
             // An unsupported host can still switch an old saved ON setting off.
             Disabled = !_supported && !Config.ModListHiderConfig.Instance.ForceHideEnabled;
-            bool chinese = PreferChinese();
-            Text = !_supported ? (chinese ? "强制隐藏：不可用" : "Force Hide: unavailable")
+            bool chinese = HideUi.Chinese;
+            Text = !_supported ? (chinese ? "强制隐藏：不可用" : "Unavailable")
                 : ButtonPressed ? (chinese ? "强制隐藏：开启" : "Force Hide: ON")
                 : (chinese ? "强制隐藏：关闭" : "Force Hide: OFF");
             var color = !_supported ? new Color(0.55f, 0.55f, 0.55f)
@@ -68,27 +69,17 @@ namespace ModListHider.UI
             AddThemeColorOverride("font_hover_color", color);
             AddThemeColorOverride("font_pressed_color", color);
             AddThemeColorOverride("font_disabled_color", color);
-            AddThemeFontSizeOverride("font_size", 17);
+            AddThemeFontSizeOverride("font_size", 20);
         }
 
         private void RefreshTooltip()
         {
-            var status = Core.HandshakeIdentity.LastStatus;
-            TooltipText = PreferChinese()
-                ? "强制隐藏所选内容 Mod，并尝试使用排除这些内容后的联机 hash。\n"
-                    + "开启大眼睛时隐藏全部 Mod。不同步或断连由玩家自行承担。\n"
-                    + "设置于下一次建房或入房生效。\n" + status
-                : "Force-hide selected content mods and attempt a multiplayer hash without their content.\n"
-                    + "The large eye hides all mods. Players accept responsibility for desyncs or disconnects.\n"
-                    + "Applies to the next host/join attempt.\n" + status;
+            TooltipText = HideUi.Local(
+                "尝试排除所选模组对内容校验的影响。\n下一次建房或入房生效，断连风险自行承担。\n上次结果：",
+                "Try matching content without the selected mods.\nApplies on the next host or join. Players accept responsibility for disconnects.\nLast attempt: ")
+                + ConnectionNotice.Status;
         }
 
-        private static bool PreferChinese()
-        {
-            var locale = TranslationServer.GetLocale();
-            if (!string.IsNullOrEmpty(locale))
-                return locale.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-            return OS.GetLocale().StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-        }
+        public override Control _MakeCustomTooltip(string forText) => HideUi.Message(forText);
     }
 }

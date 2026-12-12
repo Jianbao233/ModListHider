@@ -14,7 +14,6 @@ internal static class HandshakeIdentity
     private static string _lastChinese = "尚未尝试联机";
     public static string Status(bool chinese) => chinese ? _lastChinese : LastStatus;
     public static bool Failed { get; private set; }
-    internal static event Action? FailureReported;
 
     private static void Report(string zh, string en, Exception? failure = null)
     {
@@ -22,9 +21,6 @@ internal static class HandshakeIdentity
         LastStatus = en;
         Failed = failure != null;
         WriteLog(failure == null ? en : $"{en} ({failure.GetBaseException().Message})", Failed);
-        if (!Failed) return;
-        try { FailureReported?.Invoke(); }
-        catch (Exception ex) { WriteLog("Notice unavailable: " + ex.Message, true); }
     }
 
     public static bool HasModernHandshake => GameReflection.FindGameType("MegaCrit.Sts2.Core.Multiplayer.PeerVersionInfo")

@@ -4,18 +4,6 @@ using Godot;
 
 namespace ModListHider.UI
 {
-    /// <summary>
-    /// A global Vanilla Mode toggle button injected into the modding screen header.
-    ///
-    /// Vanilla Mode ON  (closed eye): Pretend no mods loaded at all.
-    ///                                  Database compatibility is handled separately by Force Hide.
-    /// Vanilla Mode OFF (open eye)  : Per-mod eye icons control which mods are hidden.
-    ///                                  Existing behavior unchanged.
-    ///
-    /// The button is a simple 48x48 vector-drawn eye matching the style of HideIconNode.
-    /// It appears at the top-left corner of the modding screen.
-    /// Cyan = Vanilla OFF (normal), Red = Vanilla ON (hide all mods from MP).
-    /// </summary>
     public partial class VanillaModeToggleNode : Control
     {
         /// <summary>Current Vanilla Mode state (true = ON = all mods hidden from MP).</summary>
@@ -32,60 +20,26 @@ namespace ModListHider.UI
 
         private void UpdateTooltip()
         {
-            // Game TranslationServer does not load mod JSON; use locale-based copy.
-            TooltipText = IsVanillaOn ? VanillaTooltipOn() : VanillaTooltipOff();
+            MouseDefaultCursorShape = CursorShape.PointingHand;
+            TooltipText = IsVanillaOn
+                ? HideUi.Local("已隐藏全部模组。点击恢复逐项选择。", "All mods are hidden. Click to restore individual choices.")
+                : HideUi.Local("点击隐藏全部联机名单，保留逐项选择。", "Hide all mods without changing individual choices.");
         }
 
-        private static bool PreferChinese()
-        {
-            var loc = TranslationServer.GetLocale();
-            if (!string.IsNullOrEmpty(loc))
-                return loc.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-            var os = OS.GetLocale();
-            return !string.IsNullOrEmpty(os) && os.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static string VanillaTooltipOn()
-        {
-            if (PreferChinese())
-            {
-                return "原版模式：已开启\n"
-                    + "隐藏全部联机 Mod 名单，本地 Mod 继续运行。\n"
-                    + "内容 Mod 还需开启旁边的强制隐藏，尝试匹配原版数据库 hash。\n"
-                    + "设置于下一次建房或入房生效；点击恢复按行隐藏。";
-            }
-            return "Vanilla mode: ON\n"
-                + "Hides all reported mod names; local mods continue running.\n"
-                + "Enable Force Hide beside this icon to attempt a vanilla database identity for content mods.\n"
-                + "Applies to the next host/join attempt. Click to restore per-mod hiding.";
-        }
-
-        private static string VanillaTooltipOff()
-        {
-            if (PreferChinese())
-            {
-                return "原版模式：已关闭\n"
-                    + "联机时是否向对方显示某个 Mod，由各 Mod 行右侧小眼睛控制（睁开=显示，闭上=隐藏）。\n"
-                    + "点击隐藏全部 Mod；内容数据库校验需使用旁边的强制隐藏。\n"
-                    + "设置于下一次建房或入房生效。";
-            }
-            return "Vanilla mode: OFF\n"
-                + "Each mod’s eye icon (right of the row) controls whether that mod appears in others’ lists (open = visible, closed = hidden).\n"
-                + "Click to hide every mod. Content database identity is handled by Force Hide.\n"
-                + "Applies to the next host/join attempt.";
-        }
+        public override Control _MakeCustomTooltip(string forText) => HideUi.Message(forText);
 
         public override void _Draw()
         {
-            var sz = Size;
-            if (sz.X < 2f || sz.Y < 2f)
-                return;
+            var sz = new Vector2(48, 48);
 
             // Cyan = Vanilla OFF (normal), Red = Vanilla ON (active/hiding)
             var col = IsVanillaOn
                 ? new Color(1.0f, 0.3f, 0.3f, 1.0f)   // Red = Vanilla ON (active)
                 : new Color(0.3f, 0.85f, 1.0f, 1.0f); // Cyan = Vanilla OFF (normal)
 
+            var text = IsVanillaOn ? HideUi.Local("恢复逐项", "Restore") : HideUi.Local("隐藏全部", "Hide all");
+            var font = GetThemeFont("font", "Label");
+            DrawString(font, new Vector2(53, 32), text, HorizontalAlignment.Left, 109, 22, col);
             if (IsVanillaOn)
                 DrawClosedEye(col, sz);
             else
@@ -147,6 +101,8 @@ namespace ModListHider.UI
             {
                 IsVanillaOn = !IsVanillaOn;
                 Config.ModListHiderConfig.Instance.SetVanillaMode(IsVanillaOn);
+                GetTree().CallGroup(HideIconNode.Group, nameof(HideIconNode.RefreshVisibility));
+                GetParent().GetNodeOrNull<HideStatusLabel>("HideStatus")?.Refresh();
                 UpdateTooltip();
                 UpdateVisuals();
                 PlayClickSound();

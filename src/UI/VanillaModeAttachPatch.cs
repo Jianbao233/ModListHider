@@ -7,12 +7,6 @@ using Godot;
 
 namespace ModListHider.UI
 {
-    /// <summary>
-    /// VanillaMode toggle attach via Harmony patch on NModdingScreen._Ready.
-    /// 替代旧的全局 VanillaModeToggleInjector 持续扫描方案：
-    /// - screen 被构建 → 大眼睛自动出现在左上角
-    /// - screen 被销毁 → 大眼睛随父节点回收
-    /// </summary>
     [HarmonyPatch]
     internal static class VanillaModeAttachPatch
     {
@@ -37,49 +31,44 @@ namespace ModListHider.UI
         {
             try
             {
-                if (__instance is not Node screen)
-                    return;
-
+                if (__instance is not Control screen || screen.FindChild(ToggleNodeName, true, false) != null) return;
                 Config.ModListHiderConfig.Instance.Load();
-                var vanilla = Config.ModListHiderConfig.Instance.VanillaMode;
-
-                if (screen.FindChild(ToggleNodeName, true, false) == null)
+                var border = screen.GetNodeOrNull<Control>("ModsBorder");
+                var scroll = border?.GetNodeOrNull<Control>("ModsScrollContainer");
+                // Reserve a non-scrolling row inside the native list, below its title and buttons.
+                float top = scroll?.OffsetTop ?? 8;
+                if (scroll != null) scroll.OffsetTop = top + 62;
+                var bar = new Panel
                 {
-                    var btn = new VanillaModeToggleNode { Name = ToggleNodeName };
-                    btn.Configure(vanilla);
-                    EnsureTogglePlacement(btn);
-                    screen.AddChild(btn);
-                }
-
-                if (screen.FindChild("ForceHideToggle", true, false) == null)
+                    Name = "ModListHiderBar", MouseFilter = Control.MouseFilterEnum.Ignore,
+                    AnchorRight = 1, OffsetLeft = 8, OffsetRight = -8,
+                    OffsetTop = top, OffsetBottom = top + 54
+                };
+                bar.AddThemeStyleboxOverride("panel", new StyleBoxFlat
                 {
-                    var force = new ForceHideToggleNode { Name = "ForceHideToggle", ZIndex = 80 };
-                    force.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
-                    force.OffsetLeft = 76f;
-                    force.OffsetTop = 18f;
-                    force.OffsetRight = 286f;
-                    force.OffsetBottom = 66f;
-                    screen.AddChild(force);
-                }
+                    BgColor = new Color("152639"), BorderWidthBottom = 2, BorderColor = new Color("41627c")
+                });
+                (border ?? screen).AddChild(bar);
+                var eye = new VanillaModeToggleNode
+                {
+                    Name = ToggleNodeName, Position = new Vector2(6, 2), Size = new Vector2(162, 48)
+                };
+                eye.Configure(Config.ModListHiderConfig.Instance.VanillaMode);
+                bar.AddChild(eye);
+                bar.AddChild(new ForceHideToggleNode
+                {
+                    Name = "ForceHideToggle", Position = new Vector2(176, 4), Size = new Vector2(196, 44)
+                });
+                bar.AddChild(new HideStatusLabel
+                {
+                    Name = "HideStatus", AnchorRight = 1, OffsetLeft = 386, OffsetRight = -14,
+                    OffsetTop = 2, OffsetBottom = 50
+                });
             }
             catch (Exception ex)
             {
-                GD.PrintErr($"[ModListHider] VanillaModeAttachPatch failed: {ex.Message}");
+                GD.PrintErr($"[ModListHider] Cannot attach toolbar: {ex}");
             }
-        }
-
-        private static void EnsureTogglePlacement(Control btn)
-        {
-            btn.ZIndex = 80;
-            btn.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
-            btn.AnchorLeft = 0f;
-            btn.AnchorRight = 0f;
-            btn.AnchorTop = 0f;
-            btn.AnchorBottom = 0f;
-            btn.OffsetLeft = 18f;
-            btn.OffsetTop = 18f;
-            btn.OffsetRight = 66f;
-            btn.OffsetBottom = 66f;
         }
     }
 }

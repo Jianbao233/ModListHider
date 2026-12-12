@@ -1,23 +1,18 @@
 using System;
 using System.IO;
+using System.Globalization;
 using System.Reflection;
 using Godot;
 using ModListHider.Core;
 
 namespace ModListHider.UI
 {
-    /// <summary>
-    /// Per-row hide icon that anchors to the folder button and stays within ModsBorder.
-    /// 重构后：
-    /// - 不再使用 _Process 每 0.20s 持续重计算布局；
-    /// - 改为 _Ready 时一次性定位，并监听父行 Resized 信号在尺寸变化时重新定位；
-    /// - 保留 RefreshLayout 公开方法供外部按需调用。
-    /// </summary>
     public partial class HideIconNode : Control
     {
-        private const float MinIconSize = 24f;
-        private const float MaxIconSize = 48f;
-
+        internal const string Group = "ModListHiderEyes";
+        public bool IsEffectivelyHidden => Config.ModListHiderConfig.Instance.VanillaMode || IsHiddenState;
+        private string? _fullTitle;
+        private string? _lastTitle;
         private static bool _texturesLoaded;
         private static Texture2D? _openIconTex;
         private static Texture2D? _closedIconTex;
@@ -33,7 +28,9 @@ namespace ModListHider.UI
             MouseFilter = MouseFilterEnum.Stop;
             MouseDefaultCursorShape = CursorShape.PointingHand;
             FocusMode = FocusModeEnum.None;
-            CustomMinimumSize = new Vector2(48, 48);
+            AddToGroup(Group);
+            VisibilityChanged += RefreshVisibility;
+            RefreshVisibility();
 
             EnsureTexturesLoaded();
             UpdateVisuals();
@@ -53,18 +50,18 @@ namespace ModListHider.UI
             if (sz.X < 2f || sz.Y < 2f)
                 return;
 
-            var tex = IsHiddenState ? _closedIconTex : _openIconTex;
+            var tex = IsEffectivelyHidden ? _closedIconTex : _openIconTex;
             if (tex != null)
             {
                 DrawTextureRect(tex, new Rect2(Vector2.Zero, sz), false);
                 return;
             }
 
-            var col = IsHiddenState
+            var col = IsEffectivelyHidden
                 ? new Color(0.62f, 0.62f, 0.62f, 1.0f)
                 : Colors.White;
 
-            if (IsHiddenState)
+            if (IsEffectivelyHidden)
                 DrawClosedEye(col, sz);
             else
                 DrawOpenEye(col, sz);
@@ -84,26 +81,39 @@ namespace ModListHider.UI
             QueueRedraw();
         }
 
-        public void SetHidden(bool hidden)
-        {
-            IsHiddenState = hidden;
-            UpdateVisuals();
-        }
-
         public override void _GuiInput(InputEvent @event)
         {
             if (@event is InputEventMouseButton mb
                 && mb.Pressed
                 && mb.ButtonIndex == MouseButton.Left)
             {
-                SetHidden(!IsHiddenState);
-                Config.ModListHiderConfig.Instance.ToggleHidden(ModId);
-                Config.ModListHiderConfig.Instance.Save();
+                AcceptEvent();
+                var cfg = Config.ModListHiderConfig.Instance;
+                if (cfg.VanillaMode) return;
+                cfg.ToggleHidden(ModId);
+                cfg.Save();
+                GetTree().CallGroup(Group, nameof(RefreshVisibility));
+                GetTree().CallGroup("ModListHiderSummary", nameof(HideStatusLabel.Refresh));
                 PlayClickSound();
                 GD.Print($"[ModListHider] Toggled '{ModId}' hidden={IsHiddenState}");
-                AcceptEvent();
             }
         }
+
+        public void RefreshVisibility()
+        {
+            var cfg = Config.ModListHiderConfig.Instance;
+            IsHiddenState = cfg.IsHidden(ModId);
+            Modulate = cfg.VanillaMode ? new Color("e7aa99") : Colors.White;
+            MouseDefaultCursorShape = cfg.VanillaMode ? CursorShape.Arrow : CursorShape.PointingHand;
+            var tip = cfg.VanillaMode
+                ? HideUi.Local("全部隐藏中，点击上方“恢复逐项”后可单独设置。", "All hidden. Click Restore to edit individual choices.")
+                : IsHiddenState ? HideUi.Local("联机已隐藏，点击显示。", "Hidden in multiplayer. Click to show.")
+                : HideUi.Local("联机可见，点击隐藏。", "Visible in multiplayer. Click to hide.");
+            TooltipText = (_fullTitle ?? ModId) + "\n" + tip;
+            QueueRedraw();
+        }
+
+        public override Control _MakeCustomTooltip(string forText) => HideUi.Message(forText);
 
         private void HookParentResized()
         {
@@ -112,13 +122,14 @@ namespace ModListHider.UI
 
             _parentResizedHandler = OnParentResized;
             _parentRow.Resized += _parentResizedHandler;
+            _parentRow.VisibilityChanged += _parentResizedHandler;
         }
 
         private void UnhookParentResized()
         {
             if (_parentRow != null && _parentResizedHandler != null)
             {
-                try { _parentRow.Resized -= _parentResizedHandler; }
+                try { _parentRow.Resized -= _parentResizedHandler; _parentRow.VisibilityChanged -= _parentResizedHandler; }
                 catch { /* parent may be already disposed */ }
             }
             _parentRow = null;
@@ -177,150 +188,51 @@ namespace ModListHider.UI
 
         private void ApplyAnchorsAndOffsets()
         {
-            AnchorLeft = 0f;
-            AnchorRight = 0f;
-            AnchorTop = 0f;
-            AnchorBottom = 0f;
-
-            var row = GetParent() as Control;
-            if (row == null || !row.Visible || !row.IsVisibleInTree())
+            if (GetParent() is not Control row) return;
+            var platform = row.GetNodeOrNull<Control>("PlatformIcon");
+            var anchor = platform ?? row.GetNodeOrNull<Control>("Tickbox");
+            if (anchor == null || row.Size.X < 100 || row.Size.Y < 24)
             {
                 Visible = false;
                 return;
             }
 
-            var rowW = Mathf.Max(row.Size.X, row.CustomMinimumSize.X);
-            var rowH = Mathf.Max(row.Size.Y, row.CustomMinimumSize.Y);
-            if (rowW < 80f || rowH < 18f)
-            {
-                Visible = false;
-                return;
-            }
-
-            var tickbox = FindDirectControlChildByName(row, "Tickbox");
-            var folder = FindFolderAnchorControl(row, tickbox);
-            if (tickbox == null && folder == null)
-            {
-                Visible = false;
-                return;
-            }
-
-            var iconSize = Mathf.Clamp(rowH * 0.46f * 2f, MinIconSize, MaxIconSize);
-            float x;
-            float y;
-
-            if (folder != null && folder.Size.X > 1f && folder.Size.Y > 1f)
-            {
-                var folderSize = Mathf.Min(folder.Size.X, folder.Size.Y);
-                if (folderSize > 8f)
-                    iconSize = Mathf.Clamp(folderSize * 0.72f * 2f, MinIconSize, MaxIconSize);
-
-                var gap = Mathf.Clamp(iconSize * 0.12f, 3f, 10f);
-                x = folder.Position.X - iconSize - gap;
-                y = folder.Position.Y + (folder.Size.Y - iconSize) * 0.5f;
-
-                var folderMaxRight = folder.Position.X - 2f;
-                if (x + iconSize > folderMaxRight)
-                    x = folderMaxRight - iconSize;
-            }
-            else
-            {
-                var tickPos = tickbox!.Position;
-                var tickSize = tickbox.Size;
-                x = tickPos.X - iconSize - 4f;
-                y = tickPos.Y + (tickSize.Y - iconSize) * 0.5f;
-            }
-
-            if (tickbox != null && tickbox.Size.X > 1f && tickbox.Size.Y > 1f)
-            {
-                var tickMaxRight = tickbox.Position.X - 2f;
-                if (x + iconSize > tickMaxRight)
-                    x = tickMaxRight - iconSize;
-            }
-
-            x = Mathf.Clamp(x, 2f, Mathf.Max(2f, rowW - iconSize - 2f));
-            y = Mathf.Clamp(y, 0f, Mathf.Max(0f, rowH - iconSize));
-
-            OffsetLeft = x;
-            OffsetTop = y;
-            OffsetRight = x + iconSize;
-            OffsetBottom = y + iconSize;
-
+            // Fixed column before the source icon. Avoid using our own icon as an anchor
+            // when the row is resized or a second mod adds controls.
+            float size = Mathf.Min(48, row.Size.Y);
+            float left = anchor.Position.X - size - 12;
+            if (left < 0) { Visible = false; return; }
+            Position = new Vector2(left, (row.Size.Y - size) / 2);
+            Size = new Vector2(size, size);
             Visible = true;
-
-            if (DebugLog.Enabled && IsInsideTree())
-            {
-                DebugLog.Info(
-                    $"HideIcon layout mod={ModId} row={row.Name} rowSize={row.Size} icon=({OffsetLeft},{OffsetTop},{iconSize}) tick={tickbox?.Name} folder={folder?.Name}");
-            }
+            if (row.GetNodeOrNull<RichTextLabel>("Title") is not { } title) return;
+            if (_fullTitle == null || title.Text != _lastTitle) _fullTitle = title.Text;
+            float width = Mathf.Max(1, left - title.Position.X - 12);
+            title.Size = new Vector2(width, title.Size.Y);
+            title.ClipContents = true;
+            title.AutowrapMode = TextServer.AutowrapMode.Off;
+            _lastTitle = FitTitle(title, _fullTitle, width);
+            if (title.Text != _lastTitle) title.Text = _lastTitle;
+            RefreshVisibility();
         }
 
-        private static Control? FindDirectControlChildByName(Node parent, string name)
+        // Preserve the native label, theme and load-state tint. Measure in graphemes
+        // so CJK, surrogate pairs and combining marks survive shortening.
+        private static string FitTitle(RichTextLabel title, string full, float width)
         {
-            foreach (var child in parent.GetChildren())
+            var font = title.GetThemeFont("normal_font");
+            var size = Math.Max(24, title.GetThemeFontSize("normal_font_size"));
+            bool Fits(string text) => font.GetStringSize(text, fontSize: size).X <= width;
+            if (Fits(full)) return full;
+            var starts = StringInfo.ParseCombiningCharacters(full);
+            int low = 0, high = starts.Length;
+            while (low + 1 < high)
             {
-                if (child is Control c &&
-                    string.Equals(c.Name.ToString(), name, StringComparison.OrdinalIgnoreCase))
-                {
-                    return c;
-                }
+                int mid = (low + high) / 2;
+                if (Fits(full[..starts[mid]] + "…")) low = mid;
+                else high = mid;
             }
-
-            return null;
-        }
-
-        private static Control? FindFolderAnchorControl(Node parent, Control? tickbox)
-        {
-            Control? best = null;
-            var tickLeft = tickbox?.Position.X ?? float.PositiveInfinity;
-            foreach (var child in parent.GetChildren())
-            {
-                if (child is not Control c)
-                    continue;
-
-                var name = c.Name.ToString();
-                if (name.IndexOf("folder", StringComparison.OrdinalIgnoreCase) < 0
-                    && name.IndexOf("platform", StringComparison.OrdinalIgnoreCase) < 0
-                    && name.IndexOf("icon", StringComparison.OrdinalIgnoreCase) < 0)
-                    continue;
-                if (c.Size.X < 12f || c.Size.Y < 12f)
-                    continue;
-                if (c.Size.X > 96f || c.Size.Y > 96f)
-                    continue;
-                if (tickbox != null && c.Position.X >= tickLeft)
-                    continue;
-
-                if (best == null || c.Position.X > best.Position.X)
-                    best = c;
-            }
-
-            if (best != null)
-                return best;
-
-            if (tickbox == null)
-                return null;
-
-            Control? geoBest = null;
-            foreach (var child in parent.GetChildren())
-            {
-                if (child is not Control c)
-                    continue;
-                if (ReferenceEquals(c, tickbox))
-                    continue;
-                if (c.Size.X < 12f || c.Size.Y < 12f)
-                    continue;
-                if (c.Size.X > 96f || c.Size.Y > 96f)
-                    continue;
-
-                var right = c.Position.X + c.Size.X;
-                if (right > tickLeft)
-                    continue;
-
-                if (geoBest == null || right > geoBest.Position.X + geoBest.Size.X)
-                    geoBest = c;
-            }
-
-            return geoBest;
+            return low == 0 ? "…" : full[..starts[low]].TrimEnd() + "…";
         }
 
         private void RepositionAfterParentLayout()
@@ -373,7 +285,7 @@ namespace ModListHider.UI
         {
             try
             {
-                var sfxType = Type.GetType("MegaCrit.Sts2.Core.Commands.SfxCmd");
+                var sfxType = GameReflection.FindGameType("MegaCrit.Sts2.Core.Commands.SfxCmd");
                 var playMethod = sfxType?.GetMethod("Play",
                     BindingFlags.Public | BindingFlags.Static, null,
                     new[] { typeof(string), typeof(float) }, null);
