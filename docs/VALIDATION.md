@@ -1,3 +1,25 @@
+# ModListHider 0.4.1 validation
+
+Local validation on 2026-12-12 used game 0.115.0 Build27301894. The LAN test processes, rendered menu captures and candidate ZIP used the same ModListHider DLL. The release build had no warnings or errors.
+
+## Multiplayer
+
+Two isolated game processes used the native LAN transport with Steam disabled. The 16 scenarios passed all 956 evidence checks after both processes exited. Tests checked both peers' actual received identities, native caches, selected content, rejection reasons, and run snapshots.
+
+- Nine runs reached MapRoom with matching players, seed, HP and room state. These include both controls, forced hiding by host or client for individual or all mods, a category-width change, and raw versions `v1.0.0` and `1.0.0-beta+7`.
+- Seven runs rejected as expected. An unhidden extra mod and a visible version mismatch produced ModMismatch. Two ordinary list-only cases, two unknown-owner cases and a deliberate game version mismatch produced VersionMismatch.
+- For the two unknown-owner cases the observer temporarily removed the test assembly's ownership mapping during identity creation. Both individual and global hiding kept the selected entries out of the received lists. The client kept its native hash and reported the assembly and model. The injected fault demonstrates the failure mode. A specific third-party mod combination has yet to be confirmed.
+
+The LAN scenario definitions and reproduction steps are in [tests/Multiplayer](../tests/Multiplayer/README.md). Coverage ends at the first map. Steam P2P, combat, saves, reconnection and full-run synchronization remain unverified.
+
+## Integration and UI
+
+Each of the 0.111.0, 0.113.0, 0.114.0 and 0.115.0 SDK runs passed 184 assertions. The 0.107.1 legacy run passed 35 list-only assertions.
+
+The UI runner passed 55 checks using the release DLL at 1280×720, 1920×1080 and 2560×1440. A separate 1600×900 capture run used the game's actual Chinese mod screen. The toolbar stayed clear of the list and long titles left room for the eye and platform icons. Hide All preserved and restored the individual selection. A simulated ownership error triggered a notice when the multiplayer service was constructed. A subsequent successful attempt cleared it.
+
+---
+
 # ModListHider 0.4.0 validation
 
 Validation date: 2026-11-14. This record describes a local candidate, not a Workshop release or completed gameplay acceptance.

@@ -1,6 +1,6 @@
 # 联机屏蔽 / MP Mod Hider
 
-版本 **0.4.0**。在游戏的模组管理页面选择要从联机握手隐藏的 Mod；本地 Mod 继续运行。
+版本 **0.4.1**。在游戏的模组管理页面选择要从联机握手隐藏的 Mod；本地 Mod 继续运行。
 
 ## 使用
 
@@ -18,10 +18,10 @@
 
 | 游戏协议 | 普通隐藏 | 强制隐藏 |
 |---|---|---|
-| 现代 PeerVersionInfo 协议（0.111.0 Build24724944、0.113.0 Build26625880） | 支持 | 按 API 能力及实时 hash 自校验启用 |
+| 现代 PeerVersionInfo 协议（0.111.0 Build24724944、0.113.0 Build26625880、0.114.0 Build26909018、0.115.0 Build27301894） | 支持 | 按 API 能力及实时 hash 自校验启用 |
 | 旧 InitialGameInfoMessage 协议（包括 0.107.1） | 保留 | 不支持，按钮显示不可用 |
 
-现代强制模式先用完整本地数据重算并核对原生 hash；若算法、归属或 API 不符合预期，本次身份信息保持原值，并在按钮提示和日志显示原因。不会吞掉真正的版本不一致检查。
+现代强制模式先用完整本地数据重算并核对原生 hash；若强制隐藏无法完成，已过滤的名单仍然有效，内容校验值保持原值。建房或入房时会提示原因；悬停在模组列表顶部可回看上次结果。不会吞掉真正的版本不一致检查。
 
 ## 安装与配置
 
@@ -53,6 +53,12 @@ package-release.ps1 只构建并更新本地 staging 和 ZIP，默认不部署�
 
 独立 Godot 无窗口集成测试见 tests/Integration。它直接引用游戏 SDK 并调用真实 hash/握手实现，使用独立测试项目，不读取日常游戏存档。具体证据及未验收范围见源码仓的 docs/VALIDATION.md。
 
+## 0.4.1 变更
+
+- 按实际加载的 ID 与完整版本字符串匹配，兼容 v 前缀、预发布和构建标记，以及非标准版本。
+- 强制隐藏失败时保留普通名单隐藏并显示原因。内容仍不一致时，游戏可能继续提示版本不匹配。
+- 总控移至模组列表上方，长名称省略显示，悬停小眼睛可查看全名。全部隐藏时小眼睛统一闭合，点击“恢复逐项”取回原有选择。
+
 ## 0.4.0 变更
 
 - 新增强制隐藏总开关，旧配置默认关闭。
@@ -66,7 +72,7 @@ package-release.ps1 只构建并更新本地 staging 和 ZIP，默认不部署�
 
 # MP Mod Hider — English
 
-**Version 0.4.0.** Hide selected mods from multiplayer handshake lists while keeping them active locally.
+**Version 0.4.1.** Hide selected mods from multiplayer handshake lists while keeping them active locally.
 
 - Small eyes select individual mods; the large eye hides all mods.
 - **Force Hide**, off by default, also projects the model database hash without selected hidden content on supported modern builds.
@@ -74,6 +80,6 @@ package-release.ps1 只构建并更新本地 staging 和 ZIP，默认不部署�
 
 Ordinary hiding only removes mod names; an extra gameplay/content mod can still cause a content-hash rejection. Force Hide also attempts to exclude the selected hidden mods from the advertised content hash, allowing host/join attempts with players who lack them. The switch alone does not select mods: first use the small eyes, or the large eye for all. Both peers must still agree on the remaining visible content. Force Hide attempts to pass list/hash checks; it does not guarantee a functioning lobby, character selection, run, save or reconnect. Players accept responsibility for desyncs and disconnects. Extra local content can shift shared model network IDs or bit widths even when the extra content is never used.
 
-Modern support is capability-checked and requires reconstructed unfiltered hash to equal the native hash. Unsupported or changed algorithms keep the original identity and report a diagnostic. Genuine game-version mismatches remain rejected. The 0.107.1 legacy protocol retains list-only hiding.
+Modern support is capability-checked and requires reconstructed unfiltered hash to equal the native hash. If projection fails, filtered lists stay in effect with the original hash. A notice explains the failure. Hover over the toolbar for the last result. Individual eyes use exact loaded manifest IDs and raw versions. Hide all temporarily locks the row controls and preserves your choices. Genuine game-version mismatches remain rejected. The 0.107.1 legacy protocol retains list-only hiding.
 
 Copy the release's ModListHider folder into the game's mods folder and enable the mod. The config adds force_hide_enabled to the existing hidden_mods.json, defaulting to false. No PCK is required. See docs/VALIDATION.md in the source repository for evidence and the remaining runtime acceptance scope.

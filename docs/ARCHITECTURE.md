@@ -1,4 +1,4 @@
-# ModListHider 0.4.0 architecture
+# ModListHider 0.4.1 architecture
 
 ## Modern protocol
 
@@ -13,7 +13,9 @@ HashProjection replays the native algorithm over that ordered snapshot:
 3. All retained epoch IDs, including those from non-gameplay mods and repeated IDs.
 4. Seed-zero xxHash32 of the concatenated stream.
 
-The unfiltered reconstruction must equal ModelIdSerializationCache.Hash. Projection never changes manifests, ModelDb, native ID maps, bit widths, or the native hash. Cache Init/ResetForTest invalidate the captured data. Failures retain the entire original identity and publish a diagnostic rather than a partial list/hash change.
+The unfiltered reconstruction must equal ModelIdSerializationCache.Hash. Projection never changes manifests, ModelDb, native ID maps, bit widths, or the native hash. Cache Init/ResetForTest invalidate the captured data. List filtering is independent of hash projection. A policy maps loaded manifests to their exact native ID-version strings, preserving raw version text. The ID is never extracted from an entry with a version pattern. Hide All does not require a lookup. If hash projection fails, the filtered copy keeps its original hash. Only a failure of list filtering itself returns the original identity.
+
+Network service constructors publish the latest result to the toolbar. Single player and replay also call LocalDefault, so creating a local identity alone does not show a warning. An unknown owner diagnostic includes its assembly and model type. A failed projection can still be rejected by the native content check.
 
 ## Legacy protocol
 
@@ -21,7 +23,7 @@ When PeerVersionInfo is absent, exact patches filter GetGameplayRelevantModNameL
 
 ## UI and settings
 
-RowIconAttachPatch and VanillaModeAttachPatch attach controls during the native row/screen _Ready. Controls follow the node lifetime; there are no persistent whole-tree scanning loops. The header contains the existing all-mods eye plus ForceHideToggleNode. All settings share one atomic JSON save path and one reader. The new force_hide_enabled flag defaults to false.
+RowIconAttachPatch and VanillaModeAttachPatch attach controls during the native row/screen _Ready. Controls follow the node lifetime; there are no persistent whole-tree scanning loops. A fixed bar inside ModsBorder reserves space above ModsScrollContainer. It shows the global eye, force toggle, selection count and previous connection result. Each row reserves a column before PlatformIcon. Hide All temporarily closes and locks the individual eyes without rewriting their saved IDs. All settings share one atomic JSON save path and one reader. The new force_hide_enabled flag defaults to false.
 
 src/Stubs.cs is excluded from compilation. GameReflection resolves types from the loaded sts2 assembly, avoiding similarly named placeholders in other assemblies.
 
