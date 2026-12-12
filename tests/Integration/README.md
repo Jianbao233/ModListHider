@@ -14,7 +14,7 @@
 
 - xxHash32 与 System.IO.Hashing 的长短输入和 UTF-8 向量一致。
 - 真实 native hash 与完整快照一致；隐藏玩法 model 和 epoch 后的投影等于实际移除其内容后重新初始化原生 cache 的结果。涵盖 SavedProperty 顺序、私有属性、跨模型属性名复用、非玩法 model 与 epoch。
-- 原生 hash 自检不匹配、无法归属的外部类型、其他 patch 替换握手 hash 时拒绝投影或原子回退。
+- 原生 hash 自检不匹配、无法归属的外部类型、其他 patch 替换握手 hash 时保留两类名单的过滤结果和输入 hash。0.4.1 也覆盖缺失版本、非标准版本、前缀、构建信息、数字后缀 ID 和归属恢复。
 - 真实 HandshakeManager 在 Host / Client 两侧验证原始名单不匹配、仅隐藏名单后 hash 不匹配、强制隐藏后的双向通过、真实游戏版本不匹配仍拒绝。
 - 同一 manager 面向多个 peer 的身份快照不随后续设置改变；新连接使用新设置。
 - 实际 Harmony struct 返回值 box/Apply/unbox hook，以及普通、强制、隐藏非玩法 Mod、全隐藏模式。现代原生名单 getter 保持原状。
@@ -22,7 +22,7 @@
 
 日志中的预期 ERROR/WARN 来自负向测试，包括不匹配版本、未归属类型和投影回退；最终 pass marker 才是验收结果。
 
-2026-11-14 本地验证：
+2026-11-14 的 0.4.0 历史验证如下。0.4.1 新增的测试结果见 docs/VALIDATION.md。
 
 | SDK | 断言 | fixture 原生 hash | 隐藏 ExtraB 投影 / 真实移除内容后 hash | 日志 |
 | --- | ---: | ---: | ---: | --- |

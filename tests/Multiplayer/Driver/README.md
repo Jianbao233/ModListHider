@@ -13,7 +13,7 @@ Use a fresh, shared output directory for every case.
 
 The main test launcher supplies the real game's fastmp arguments and:
 
-    --mlh-test --mlh-role=host --mlh-out=<caseDir> --mlh-expected=Success --mlh-stage=run
+    --mlh-test --mlh-role=host --mlh-out=<caseDir> --mlh-expected=Success --mlh-stage=run --mlh-port=35872
 
 Roles are host/client, expectations are Success/ModMismatch/VersionMismatch, and stages
 are lobby/run. The observer records actual service LocalVersion values, native cache
@@ -27,6 +27,13 @@ screen does not implement its SeedChanged callback, so the observer does not cal
 or patch that callback. Completion requires the real RunManager state, both players,
 the fixed seed, a first room, and a visible NRun. File barriers coordinate observation
 and exit only; game state still travels through the native LAN flow.
+
+The observer applies --mlh-port to the host and client ENet entry points.
+For --mlh-unowned only, a LocalDefault prefix removes the fixture MLHExtraB
+assembly from AssemblyInfo.ModMap and the finalizer restores the exact entry.
+The observer counts only the exact expected native ContentSorter message while
+that entry is removed. Audit requires one such diagnostic and one restoration
+per injected fault. All other runtime errors go through the normal checks.
 
 Only an explicit --mlh-version-mismatch adds the diagnostic LocalDefault postfix that
 changes this process's advertised game version to v0.113.0-test. This opt-in diagnostic

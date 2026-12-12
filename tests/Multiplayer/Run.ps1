@@ -2,7 +2,10 @@
 param(
  [string]$GameDir='F:/Steam/steamapps/common/Slay the Spire 2',
  [string]$WorkRoot=(Join-Path $PSScriptRoot 'work'),
- [string[]]$Cases=@('baseline','same-content','unhidden-client','list-only-client','force-client','force-host','force-all-client','force-all-host','visible-version-mismatch','game-version-mismatch','wide-client'),
+ [string[]]$Cases=@('baseline','same-content','unhidden-client','list-only-client','force-client','force-host','force-all-client','force-all-host','visible-version-mismatch','game-version-mismatch','wide-client',
+   'normal-prefixed','force-prefixed','force-metadata','unknown-owner','unknown-owner-all'),
+ [ValidateRange(1024,65535)][int]$Port=33771,
+ [string]$CacheDir,
  [switch]$SkipBuild,
  [ValidateRange(30,300)][int]$TimeoutSeconds=140
 )
@@ -10,8 +13,8 @@ $ErrorActionPreference='Stop'
 $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $WorkRoot=[IO.Path]::GetFullPath($WorkRoot); $GameDir=[IO.Path]::GetFullPath($GameDir)
 if($WorkRoot.StartsWith($GameDir,[StringComparison]::OrdinalIgnoreCase)){throw 'WorkRoot must be outside the installed game.'}
-if(Get-Process -Name SlayTheSpire2 -ErrorAction SilentlyContinue){throw 'Game already running; existing processes remain untouched.'}
-if(Get-NetUDPEndpoint -LocalPort 33771 -ErrorAction SilentlyContinue){throw 'Native fastmp port 33771 is occupied.'}
+if(Get-Process -Name SlayTheSpire2 -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($WorkRoot+'\',[StringComparison]::OrdinalIgnoreCase) }){throw 'A game already uses this WorkRoot.'}
+if(Get-NetUDPEndpoint -LocalPort $Port -ErrorAction SilentlyContinue){throw "LAN port $Port is occupied."}
 $data=Join-Path $GameDir 'data_sts2_windows_x86_64'; $package=Join-Path $repo 'torelease'
 $driver=Join-Path $PSScriptRoot 'Driver/.godot/mono/temp/bin/Release/MlhMultiplayerProbe.dll'
 if(!$SkipBuild){
@@ -36,16 +39,21 @@ function ReadResult($path){
  finally{if($null -ne $reader){$reader.Dispose()}elseif($null -ne $stream){$stream.Dispose()}}
 }
 function Spec([string[]]$Mods=@(),[bool]$Hider=$false,[string[]]$Hidden=@(),[bool]$Force=$false,[bool]$All=$false){
- return @{mods=$Mods;hider=$Hider;hidden=$Hidden;force=$Force;all=$All;versionMismatch=$false;sharedVersion='1.0.0'}
+ return @{mods=$Mods;hider=$Hider;hidden=$Hidden;force=$Force;all=$All;versionMismatch=$false;sharedVersion='1.0.0';extraVersion='1.0.0';unowned=$false}
 }
 function Scenario($name){
  $a='MLHSharedA';$b='MLHExtraB';$w='MLHWideB'
- $s=@{name=$name;expected='Success';stage='run';host=(Spec);client=(Spec);diagnostic=$false}
+ $s=@{name=$name;port=$Port;expected='Success';stage='run';host=(Spec);client=(Spec);diagnostic=$false}
  switch($name){
   'baseline'{}
   'same-content'{$s.host=Spec @($a,$b);$s.client=Spec @($a,$b)}
   'unhidden-client'{$s.host=Spec @($a);$s.client=Spec @($a,$b) $true;$s.expected='ModMismatch';$s.stage='lobby'}
   'list-only-client'{$s.host=Spec @($a);$s.client=Spec @($a,$b) $true @($b);$s.expected='VersionMismatch';$s.stage='lobby'}
+  'normal-prefixed'{$s.host=Spec @($a);$s.client=Spec @($a,$b) $true @($b);$s.client.extraVersion='v1.0.0';$s.expected='VersionMismatch';$s.stage='lobby'}
+  'force-prefixed'{$s.host=Spec @($a);$s.client=Spec @($a,$b) $true @($b) $true;$s.client.extraVersion='v1.0.0'}
+  'force-metadata'{$s.host=Spec @($a);$s.client=Spec @($a,$b) $true @($b) $true;$s.client.extraVersion='1.0.0-beta+7'}
+  'unknown-owner'{$s.host=Spec @($a);$s.client=Spec @($a,$b) $true @($b) $true;$s.client.unowned=$true;$s.expected='VersionMismatch';$s.stage='lobby'}
+  'unknown-owner-all'{$s.client=Spec @($a,$b) $true @() $true $true;$s.client.unowned=$true;$s.expected='VersionMismatch';$s.stage='lobby'}
   'force-client'{$s.host=Spec @($a);$s.client=Spec @($a,$b) $true @($b) $true}
   'force-host'{$s.host=Spec @($a,$b) $true @($b) $true;$s.client=Spec @($a)}
   'force-all-client'{$s.client=Spec @($a,$b) $true @() $true $true}
@@ -59,7 +67,8 @@ function Scenario($name){
 }
 $scenarios=@($Cases|ForEach-Object{Scenario $_})
 # Only immutable runtime inputs are hardlinked. Never edit those hardlinks.
-$cache=Join-Path $WorkRoot 'runtime-cache'
+$cache=if($CacheDir){[IO.Path]::GetFullPath($CacheDir)}else{Join-Path $WorkRoot 'runtime-cache'}
+if($CacheDir -and !(Test-Path -LiteralPath (Join-Path $cache 'verified-inputs.json'))){throw 'Shared CacheDir must be a previously verified runtime-cache on this volume.'}
 $inputs=@(Get-ChildItem -LiteralPath $GameDir -File|Where-Object Extension -In '.exe','.dll','.pck')
 $inputs+=@(Get-ChildItem -LiteralPath $data -File -Recurse)
 $cacheRecord=Join-Path $cache 'verified-inputs.json'
@@ -101,6 +110,7 @@ function PrepareRole($caseRoot,$role,$spec){
   Copy-Item -LiteralPath (Join-Path $source ($id+'.dll')) -Destination (Join-Path $dest ($id+'.dll'))
   $manifest=Get-Content -LiteralPath (Join-Path $source 'mod_manifest.json') -Raw|ConvertFrom-Json
   if($id -eq 'MLHSharedA'){$manifest.version=$spec.sharedVersion}
+  if($id -eq 'MLHExtraB'){$manifest.version=$spec.extraVersion}
   PutJson (Join-Path $dest 'mod_manifest.json') $manifest
  }
  if($spec.hider){
@@ -118,7 +128,8 @@ function PrepareRole($caseRoot,$role,$spec){
 }
 function StartRole($role,$cfg,$spec,$scenario,$out){
  $mode=if($role -eq 'host'){'host_standard'}else{'join'}
- $argv=@('--headless','--audio-driver','Dummy','--force-steam=off','--fastmp',$mode,('--clientId='+$cfg.clientId),'--mlh-test',('--mlh-role='+$role),('--mlh-out='+$out),('--mlh-expected='+$scenario.expected),('--mlh-stage='+$scenario.stage))
+ $argv=@('--headless','--audio-driver','Dummy','--force-steam=off','--fastmp',$mode,('--clientId='+$cfg.clientId),'--mlh-test',('--mlh-port='+$Port),('--mlh-role='+$role),('--mlh-out='+$out),('--mlh-expected='+$scenario.expected),('--mlh-stage='+$scenario.stage))
+ if($spec.unowned){$argv+='--mlh-unowned'}
  if($spec.versionMismatch){$argv+='--mlh-version-mismatch'}
  $quoted=$argv|ForEach-Object{if($_ -match '\s'){'"'+$_+'"'}else{$_}}
  $p=Start-Process -FilePath (Join-Path $cfg.game 'SlayTheSpire2.exe') -WorkingDirectory $cfg.game -ArgumentList $quoted -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $out ($role+'.stdout.log')) -RedirectStandardError (Join-Path $out ($role+'.stderr.log')) -Environment @{APPDATA=$cfg.appData;TEMP=$cfg.temp;TMP=$cfg.temp}
@@ -134,12 +145,12 @@ try{
    $hp=StartRole 'host' $hostCfg $scenario.host $scenario $caseRoot;$deadline=[DateTime]::UtcNow.AddSeconds($TimeoutSeconds);$hj=$null
    while([DateTime]::UtcNow -lt $deadline){
     $hj=ReadResult (Join-Path $caseRoot 'host.json')
-    if($hj.serviceCaptured){break}
+    if($hj.serviceCaptured -and (Get-NetUDPEndpoint -LocalPort $Port -OwningProcess $hp.Id -ErrorAction SilentlyContinue)){break}
     if($hp.HasExited -or $hj.result -eq 'FAIL'){throw 'Host did not reach listening state'}
     Start-Sleep -Milliseconds 250
    }
    if(!$hj.serviceCaptured){throw 'Host readiness timeout'}
-   Start-Sleep -Seconds 2
+   if($hp.HasExited -or !(Get-NetUDPEndpoint -LocalPort $Port -OwningProcess $hp.Id -ErrorAction SilentlyContinue)){throw "Own host is not listening on UDP $Port"}
    $cp=StartRole 'client' $clientCfg $scenario.client $scenario $caseRoot
    while([DateTime]::UtcNow -lt $deadline){
     $hj=ReadResult (Join-Path $caseRoot 'host.json');$cj=ReadResult (Join-Path $caseRoot 'client.json')

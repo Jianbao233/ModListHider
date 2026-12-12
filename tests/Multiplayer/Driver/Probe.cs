@@ -29,10 +29,25 @@ public static class Bootstrap
     internal static readonly List<NetworkObservation> NetErrors = new();
     internal static readonly List<string> RuntimeErrors = new();
 
+    internal static ushort LanPort;
+    internal static int OwnerFaults, RestoredOwners, ExpectedOwnerErrors;
+    private static string? _expectedOwnerError;
+
     public static void Initialize()
     {
         if (!CommandLineHelper.HasArg("mlh-test")) return;
         var harmony = new Harmony("jianbao.mlh.multiplayer.observer");
+        LanPort = ushort.Parse(CommandLineHelper.GetValue("mlh-port") ?? "33771");
+        harmony.Patch(AccessTools.Method(typeof(NetHostGameService), "StartENetHost"),
+            prefix: new HarmonyMethod(typeof(Bootstrap), nameof(SelectLanPort)));
+        harmony.Patch(AccessTools.Constructor(typeof(ENetClientConnectionInitializer), new[] { typeof(ulong), typeof(string), typeof(ushort) }),
+            prefix: new HarmonyMethod(typeof(Bootstrap), nameof(SelectLanPort)));
+        if (CommandLineHelper.HasArg("mlh-unowned"))
+        {
+            harmony.Patch(AccessTools.Method(typeof(PeerVersionInfo), nameof(PeerVersionInfo.LocalDefault)),
+                prefix: new HarmonyMethod(typeof(Bootstrap), nameof(RemoveOwner)),
+                finalizer: new HarmonyMethod(typeof(Bootstrap), nameof(RestoreOwner)));
+        }
         harmony.Patch(AccessTools.Constructor(typeof(NetHostGameService), new[] { typeof(PeerVersionInfo) }),
             postfix: new HarmonyMethod(typeof(Bootstrap), nameof(AfterHost)));
         harmony.Patch(AccessTools.Constructor(typeof(NetClientGameService), new[] { typeof(PeerVersionInfo) }),
@@ -49,6 +64,27 @@ public static class Bootstrap
         }
         var tree = (SceneTree)Engine.GetMainLoop();
         tree.Root.CallDeferred(Node.MethodName.AddChild, new Probe { Name = "MlhMultiplayerProbe" });
+    }
+
+    private static void SelectLanPort(ref ushort port) => port = LanPort;
+
+    // Scope the fault to the reported identity. Native model registration and both caches
+    // have already finished. Restore the binding even if the game throws.
+    private static void RemoveOwner(out KeyValuePair<Assembly, Mod> __state)
+    {
+        var map = MegaCrit.Sts2.Core.Modding.AssemblyInfo.ModMap!;
+        __state = map.Single(p => p.Key.GetName().Name == "MLHExtraB" && p.Value.manifest?.id == "MLHExtraB");
+        _expectedOwnerError = $"Attempting to register type MLHExtraB.ExtraContentModel in assembly {__state.Key}, but it is not associated with any mod! You may need to call ModManager.AssociateAssemblyWithMod to manually register the assembly. Type sorting may break because of this, causing errors in multiplayer.";
+        map.Remove(__state.Key);
+        OwnerFaults++;
+    }
+
+    private static void RestoreOwner(KeyValuePair<Assembly, Mod> __state)
+    {
+        _expectedOwnerError = null;
+        if (__state.Key == null) return;
+        MegaCrit.Sts2.Core.Modding.AssemblyInfo.ModMap![__state.Key] = __state.Value;
+        RestoredOwners++;
     }
 
     private static void AfterHost(NetHostGameService __instance)
@@ -83,7 +119,15 @@ public static class Bootstrap
         GD.Print($"[MLH-PROBE] native-NetError source={source} reason={reason} detail={detail}");
     }
 
-    private static void AfterRuntimeError(string text) => RuntimeErrors.Add(text);
+    private static void AfterRuntimeError(string text)
+    {
+        if (_expectedOwnerError != null && text == _expectedOwnerError && ExpectedOwnerErrors < OwnerFaults)
+        {
+            ExpectedOwnerErrors++;
+            return;
+        }
+        RuntimeErrors.Add(text);
+    }
     private static void VersionMismatchDiagnostic(ref PeerVersionInfo __result) => __result.version = "v0.113.0-test";
 
     internal static object Identity(PeerVersionInfo value) => new
@@ -133,7 +177,8 @@ public partial class Probe : Node
         _result["pid"] = System.Environment.ProcessId;
         _result["userData"] = OS.GetUserDataDir();
         _result["gameVersion"] = NGame.GetGameVersion();
-        _result["coverage"] = "actual game executable; native fastmp LAN; observer-only handshake postfixes";
+        _result["coverage"] = "actual game executable; native fastmp LAN";
+        _result["lanPort"] = Bootstrap.LanPort;
         _result["versionMismatchDiagnostic"] = CommandLineHelper.HasArg("mlh-version-mismatch");
         _result["logPaths"] = new[] { Path.Combine(_out, _role + ".stdout.log"), Path.Combine(_out, _role + ".stderr.log") };
         try { Write(); }
@@ -203,6 +248,9 @@ public partial class Probe : Node
     private void Capture()
     {
         _result["elapsed"] = _clock.Elapsed.TotalSeconds;
+        _result["ownerFaults"] = Bootstrap.OwnerFaults;
+        _result["restoredOwners"] = Bootstrap.RestoredOwners;
+        _result["expectedOwnerErrors"] = Bootstrap.ExpectedOwnerErrors;
         _result["phase"] = _phase;
         bool isHost = _role == "host";
         _result["serviceCaptured"] = isHost ? Bootstrap.Host != null : Bootstrap.Client != null;
