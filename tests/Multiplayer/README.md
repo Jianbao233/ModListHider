@@ -3,6 +3,22 @@
 适用基线：Windows，Slay the Spire 2 v0.115.0 / Build27301894，PowerShell 7.4+、.NET 9。
 该入口启动两个完整游戏 EXE，经原生 fastmp / ENet LAN 联机；区别于 tests/Integration 的进程内 SDK 验证。
 
+## JML 与快速 SL 可选测试
+
+在两个隔离目录中都加载工坊版 JmcModLib 1.10.2 和 QuickSL 1.9.2。用 -WorkshopRoot 指定本机的 2868840 工坊内容目录。测试读取 3747526103 和 3747539544，不修改订阅目录。测试不会分发这两个模组。
+
+先执行下面的 16 个常规场景，再运行附加场景。把两轮输出的实际 runs 子目录传给 Audit.ps1。
+
+~~~powershell
+$cases = foreach ($pair in 'on-on','off-off','on-off','off-on') {
+    foreach ($mode in 'client-all','host-force','client-single') { "jml-$pair-$mode" }
+}
+.\tests\Multiplayer\Run.ps1 -Cases $cases -WorkRoot '<独立测试目录>' -SkipBuild
+.\tests\Multiplayer\Audit.ps1 -IncludeQuickSL -RunRoots @('<常规结果>','<附加结果>') -Output '<独立测试目录>/audit-all.json'
+~~~
+
+名称中的两个开关依次为房主、客机。每组只有一端装 ModListHider，分别覆盖客机全部隐藏、房主全部强制隐藏、客机逐项隐藏 QuickSL。开关一致时核对双端地图快照，不一致时要求 ModMismatch。开启时 QuickSL 名称和 JML 功能标记必须同时出现在双方实际接收的对应名单中。关闭时两者都应从玩法名单消失。测试范围不含发起多人读档。
+
 ## 运行
 
 先构建候选 staging，再从项目根目录运行：

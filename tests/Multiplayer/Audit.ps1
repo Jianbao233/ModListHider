@@ -1,6 +1,7 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string[]]$RunRoots,[Parameter(Mandatory)][string]$Output)
+param([Parameter(Mandatory)][string[]]$RunRoots,[Parameter(Mandatory)][string]$Output,[switch]$IncludeQuickSL)
 $ErrorActionPreference='Stop'
+$hiderVersion=(Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../../mod_manifest.json')|ConvertFrom-Json).version
 $selected=@{};$attempts=@()
 foreach($root in ($RunRoots|Sort-Object)){
  foreach($row in @(Get-Content -LiteralPath (Join-Path $root 'results.json') -Raw|ConvertFrom-Json)){
@@ -11,6 +12,11 @@ foreach($root in ($RunRoots|Sort-Object)){
 $audit=@();$total=0;$suiteIssues=@()
 $requiredCases=@('baseline','same-content','unhidden-client','list-only-client','force-client','force-host','force-all-client','force-all-host','visible-version-mismatch','game-version-mismatch','wide-client',
  'normal-prefixed','force-prefixed','force-metadata','unknown-owner','unknown-owner-all')
+if($IncludeQuickSL){
+ foreach($pairing in 'on-on','off-off','on-off','off-on'){
+  foreach($setting in 'client-all','host-force','client-single'){$requiredCases+="jml-$pairing-$setting"}
+ }
+}
 foreach($required in $requiredCases){if(!$selected.ContainsKey($required)){$suiteIssues+="Missing required case: $required"}}
 $controls=@{}
 foreach($controlCase in 'baseline','same-content','unhidden-client'){
@@ -48,12 +54,29 @@ foreach($name in ($selected.Keys|Sort-Object)){
   Check ([IO.Path]::GetFullPath($j.userData) -eq $expectedData) "$role independent user data directory"
   Check ($j.pid -gt 0 -and $j.pid -ne $peer.pid) "$role distinct real process"
   $expectedMods=@('MlhMultiplayerProbe-1.0.0')
+  $quickCase=$name.StartsWith('jml-')
+  if($quickCase){
+   $parts=$name.Split('-')
+   $enabled=$parts[$(if($role -eq 'host'){1}else{2})] -eq 'on'
+   $wantHider=$parts[3] -eq $role
+   $match=$parts[1] -eq $parts[2]
+   Check ($spec.quick -eq $enabled -and $spec.hider -eq $wantHider) "$role actual scenario matches case name"
+   Check ($scenario.expected -eq $(if($match){'Success'}else{'ModMismatch'}) -and $scenario.stage -eq $(if($match){'run'}else{'lobby'})) 'JML handshake and stage expectations'
+   $expectedMods+=@('JmcModLib-1.10.2','QuickSL-1.9.2')
+   Check ($j.loadedAssemblies -contains 'JmcModLib' -and $j.loadedAssemblies -contains 'QuickSL') "$role JML and QuickSL loaded"
+   $quickConfig=Get-Content -Raw -LiteralPath (Join-Path $expectedData 'mods/config/QuickSL.json')|ConvertFrom-Json
+   Check ($quickConfig.Groups.multiplayer.'multiplayer.enabled' -eq $enabled) "$role persisted multiplayer switch"
+   if($wantHider){
+    $settings=Get-Content -Raw -LiteralPath (Join-Path $expectedData 'ModListHider/hidden_mods.json')|ConvertFrom-Json
+    Check ($settings.vanilla_mode -eq ($parts[4] -ne 'single') -and $settings.force_hide_enabled -eq ($parts[4] -eq 'force') -and ($parts[4] -ne 'single' -or $settings.hidden_mods -contains 'QuickSL')) "$role actual Hider mode"
+   }
+  }
   foreach($id in $spec.mods){
    $version=switch($id){'MLHSharedA'{$spec.sharedVersion};'MLHExtraB'{$spec.extraVersion};default{'1.0.0'}}
    $expectedMods+=($id+'-'+$version)
   }
   if($spec.hider){
-   $expectedMods+='ModListHider-0.4.1'
+   $expectedMods+="ModListHider-$hiderVersion"
    $null=$hiderHashes.Add((Get-FileHash -LiteralPath (Join-Path $dir ($role+'/game/mods/ModListHider/ModListHider.dll'))).Hash)
   }
   $actualMods=@($j.loadedMods|ForEach-Object{$_.id+'-'+$_.version})
@@ -65,7 +88,7 @@ foreach($name in ($selected.Keys|Sort-Object)){
    Check ($j.initialBitwidths.$field -gt 0 -and $j.bitwidths.$field -eq $j.initialBitwidths.$field) "$role native $field bit width unchanged"
   }
   $content=SetKey $spec.mods
-  $controlName=switch($content){''{'baseline'};'MLHExtraB|MLHSharedA'{'same-content'};'MLHSharedA'{'unhidden-client'};default{$null}}
+  $controlName=if(!$quickCase){switch($content){''{'baseline'};'MLHExtraB|MLHSharedA'{'same-content'};'MLHSharedA'{'unhidden-client'};default{$null}}}else{$null}
   if($controlName){Check ($controls.ContainsKey($controlName)) "$role required no-Hider control is present"}
   if($controlName -and $controls.ContainsKey($controlName)){
    $control=$controls[$controlName]
@@ -75,6 +98,10 @@ foreach($name in ($selected.Keys|Sort-Object)){
   foreach($mod in $j.loadedMods){
    $id=$mod.id
    $entry=$id+'-'+$mod.version
+   if($quickCase -and $enabled -and $id -eq 'QuickSL'){
+    $gameplay+=@($entry,'JML-ONF1:QuickSL:quick-sl.multiplayer:3')
+    continue
+   }
    if($spec.hider -and ($spec.all -or $spec.hidden -contains $id)){continue}
    if($id -in $spec.mods){$gameplay+=,$entry}else{$other+=,$entry}
   }
@@ -85,6 +112,8 @@ foreach($name in ($selected.Keys|Sort-Object)){
   foreach($message in $wire){Check ((IdentityKey $message.remoteVersion) -eq (IdentityKey $peer.localVersion)) "$role received the peer's exact advertised identity"}
   if($inject){
    Check ($j.localVersion.hash -eq $j.nativeCacheHash -and $j.nativeCacheHash -ne $peer.nativeCacheHash) "$role unowned model keeps the original rejecting hash"
+  }elseif($quickCase){
+   Check ($j.localVersion.hash -eq $peer.localVersion.hash -and $j.localVersion.hash -eq $j.nativeCacheHash) "$role JML mismatch isolated from content hash"
   }elseif($spec.hider -and $spec.force){
    Check ($j.nativeCacheHash -ne $peer.nativeCacheHash) "$role contains real additional content"
    Check ($j.localVersion.hash -eq $peer.localVersion.hash -and $j.localVersion.hash -ne $j.nativeCacheHash) "$role projects identity hash without replacing native cache"

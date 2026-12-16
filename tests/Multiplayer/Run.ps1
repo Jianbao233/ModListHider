@@ -6,6 +6,7 @@ param(
    'normal-prefixed','force-prefixed','force-metadata','unknown-owner','unknown-owner-all'),
  [ValidateRange(1024,65535)][int]$Port=33771,
  [string]$CacheDir,
+ [string]$WorkshopRoot='F:/Steam/steamapps/workshop/content/2868840',
  [switch]$SkipBuild,
  [ValidateRange(30,300)][int]$TimeoutSeconds=140
 )
@@ -44,8 +45,19 @@ function Spec([string[]]$Mods=@(),[bool]$Hider=$false,[string[]]$Hidden=@(),[boo
 function Scenario($name){
  $a='MLHSharedA';$b='MLHExtraB';$w='MLHWideB'
  $s=@{name=$name;port=$Port;expected='Success';stage='run';host=(Spec);client=(Spec);diagnostic=$false}
- switch($name){
+ switch -Wildcard ($name){
   'baseline'{}
+  'jml-*'{
+   if($name -notmatch '^jml-(on|off)-(on|off)-(host|client)-(all|force|single)$'){throw "Unknown JML case $name"}
+   $s.host.quick=($Matches[1] -eq 'on')
+   $s.client.quick=($Matches[2] -eq 'on')
+   $side=$s[$Matches[3]]
+   $side.hider=$true
+   $side.all=($Matches[4] -ne 'single')
+   $side.force=($Matches[4] -eq 'force')
+   if(!$side.all){$side.hidden=@('QuickSL')}
+   if($s.host.quick -ne $s.client.quick){$s.expected='ModMismatch';$s.stage='lobby'}
+  }
   'same-content'{$s.host=Spec @($a,$b);$s.client=Spec @($a,$b)}
   'unhidden-client'{$s.host=Spec @($a);$s.client=Spec @($a,$b) $true;$s.expected='ModMismatch';$s.stage='lobby'}
   'list-only-client'{$s.host=Spec @($a);$s.client=Spec @($a,$b) $true @($b);$s.expected='VersionMismatch';$s.stage='lobby'}
@@ -124,6 +136,12 @@ function PrepareRole($caseRoot,$role,$spec){
  [IO.Directory]::CreateDirectory($temp)|Out-Null
  PutJson (Join-Path $appData ('SlayTheSpire2/default/'+$clientId+'/settings.save')) @{schema_version=8;mod_settings=@{mods_enabled=$true;mod_list=@()};seen_ea_disclaimer=$true;fullscreen=$false}
  PutJson (Join-Path $appData 'SlayTheSpire2/ModListHider/hidden_mods.json') @{hidden_mods=@($spec.hidden);force_hide_enabled=$spec.force;vanilla_mode=$spec.all;debug_mode=$true}
+ if($spec.ContainsKey('quick')){
+  foreach($item in @{'3747526103'='JmcModLib';'3747539544'='QuickSL'}.GetEnumerator()){
+   Copy-Item -LiteralPath (Join-Path $WorkshopRoot $item.Key) -Destination (Join-Path $mods $item.Value) -Recurse
+  }
+  PutJson (Join-Path $appData 'SlayTheSpire2/mods/config/QuickSL.json') @{Groups=@{multiplayer=@{'multiplayer.enabled'=$spec.quick}}}
+ }
  return @{game=$game;appData=$appData;temp=$temp;clientId=$clientId}
 }
 function StartRole($role,$cfg,$spec,$scenario,$out){
