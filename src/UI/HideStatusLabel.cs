@@ -111,7 +111,7 @@ public partial class HideStatusLabel : Label
     {
         var cfg = Config.ModListHiderConfig.Instance;
         var count = cfg.HiddenModIds.Count;
-        var hint = cfg.VanillaMode ? HideUi.Local("全部已隐藏", "All hidden")
+        var hint = cfg.VanillaMode ? HideUi.Local("已选择全部", "All selected")
             : count == 0 ? HideUi.Local("点击行内眼睛选择模组", "Click an eye to hide a mod")
             : HideUi.Local($"已选择 {count} 个模组", $"{count} selected");
         Text = ConnectionNotice.Failed ? HideUi.Local("上次隐藏异常 · 悬停查看", "Last attempt failed · Hover") : hint;

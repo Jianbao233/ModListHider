@@ -37,7 +37,7 @@ namespace ModListHider
                     .Where(t => Attribute.IsDefined(t, typeof(HarmonyLib.HarmonyPatch)))
                     .Count();
 
-                GD.Print($"[ModListHider] v0.4.1 VanillaMode={Config.ModListHiderConfig.Instance.VanillaMode}, "
+                GD.Print($"[ModListHider] v0.4.2 VanillaMode={Config.ModListHiderConfig.Instance.VanillaMode}, "
                     + $"ForceHide={Config.ModListHiderConfig.Instance.ForceHideEnabled}, "
                     + $"ForceSupported={Core.HandshakeIdentity.SupportsForceHide}, "
                     + $"HiddenMods={Config.ModListHiderConfig.Instance.HiddenModIds.Count}, "

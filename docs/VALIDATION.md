@@ -1,3 +1,11 @@
+# ModListHider 0.4.2 validation
+
+On 2026-12-16 the Windows 0.115.0 build 27301894 passed 1,700 checks across 28 isolated two-process LAN scenarios. The 16 original scenarios passed, including both unknown-owner fallbacks.
+
+The 12 additional scenarios used Workshop JmcModLib 1.10.2 and QuickSL 1.9.2 on both ends. ModListHider was installed only on the client for Hide all or individual QuickSL selection, or only on the host for Hide all with Force Hide. Each mode covered all four switch combinations. Six matched pairs reached MapRoom. Six mismatches were rejected with ModMismatch. The enabled side advertised both QuickSL and its feature marker. With the feature off neither appeared in the gameplay list. An earlier marker-only fix failed the both-on case because JML also promotes QuickSL to a gameplay mod.
+
+The four modern SDK runs each passed 190 assertions, legacy 0.107.1 passed 35 and the release UI passed 55. Coverage ends at the first map. Mid-run Quick SL, combat, reconnects and Steam P2P were not exercised.
+
 # ModListHider 0.4.1 validation
 
 Local validation on 2026-12-12 used game 0.115.0 Build27301894. The LAN test processes, rendered menu captures and candidate ZIP used the same ModListHider DLL. The release build had no warnings or errors.

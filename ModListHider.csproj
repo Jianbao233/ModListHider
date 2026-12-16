@@ -4,9 +4,9 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <RootNamespace>ModListHider</RootNamespace>
     <AssemblyName>ModListHider</AssemblyName>
-    <Version>0.4.1</Version>
-    <FileVersion>0.4.1</FileVersion>
-    <AssemblyVersion>0.4.1</AssemblyVersion>
+    <Version>0.4.2</Version>
+    <FileVersion>0.4.2</FileVersion>
+    <AssemblyVersion>0.4.2</AssemblyVersion>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>

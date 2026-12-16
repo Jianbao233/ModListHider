@@ -1,6 +1,6 @@
 # 联机屏蔽 / MP Mod Hider
 
-版本 **0.4.1**。在游戏的模组管理页面选择要从联机握手隐藏的 Mod；本地 Mod 继续运行。
+版本 **0.4.2**。在游戏的模组管理页面选择要从联机握手隐藏的 Mod；本地 Mod 继续运行。
 
 ## 使用
 
@@ -53,6 +53,10 @@ package-release.ps1 只构建并更新本地 staging 和 ZIP，默认不部署�
 
 独立 Godot 无窗口集成测试见 tests/Integration。它直接引用游戏 SDK 并调用真实 hash/握手实现，使用独立测试项目，不读取日常游戏存档。具体证据及未验收范围见源码仓的 docs/VALIDATION.md。
 
+## 0.4.2 变更
+
+隐藏全部只移除已加载模组的名称，保留 JML 等框架添加的联机功能标记。JML 功能启用时，其所属模组也会保持可见，逐项隐藏和强制隐藏同样遵守此规则。双方要使用多人快速 SL，请确保双方均启用该功能且协议兼容。与未启用该功能的朋友联机，请完全断开连接，在快速 SL 设置中关闭“启用多人快速 SL”再建房或加入。强制隐藏也会保留功能校验。无需安装 JML。
+
 ## 0.4.1 变更
 
 - 按实际加载的 ID 与完整版本字符串匹配，兼容 v 前缀、预发布和构建标记，以及非标准版本。
@@ -72,7 +76,9 @@ package-release.ps1 只构建并更新本地 staging 和 ZIP，默认不部署�
 
 # MP Mod Hider — English
 
-**Version 0.4.1.** Hide selected mods from multiplayer handshake lists while keeping them active locally.
+**Version 0.4.2.** Hide all keeps feature checks such as JML’s multiplayer Quick SL marker. Active JML features keep their mods visible even with individual or forced hiding. Enable compatible multiplayer Quick SL on both ends or disconnect fully and turn it off before reconnecting. JML is optional.
+
+Hide selected mods from multiplayer handshake lists while keeping them active locally.
 
 - Small eyes select individual mods; the large eye hides all mods.
 - **Force Hide**, off by default, also projects the model database hash without selected hidden content on supported modern builds.

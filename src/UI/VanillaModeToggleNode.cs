@@ -22,8 +22,8 @@ namespace ModListHider.UI
         {
             MouseDefaultCursorShape = CursorShape.PointingHand;
             TooltipText = IsVanillaOn
-                ? HideUi.Local("已隐藏全部模组。点击恢复逐项选择。", "All mods are hidden. Click to restore individual choices.")
-                : HideUi.Local("点击隐藏全部联机名单，保留逐项选择。", "Hide all mods without changing individual choices.");
+                ? HideUi.Local("点击恢复逐项选择。启用 JML 联机功能的模组仍可见，请在对应模组中关闭功能。", "Click to restore selections. Mods with active JML multiplayer features stay visible until you disable those features.")
+                : HideUi.Local("隐藏全部并保留逐项选择。开启多人快速 SL 等 JML 联机功能的模组仍可见，请在对应模组中关闭功能。", "Hide all and keep your selections. Mods with active JML features stay visible. Turn off multiplayer Quick SL in its own settings.");
         }
 
         public override Control _MakeCustomTooltip(string forText) => HideUi.Message(forText);

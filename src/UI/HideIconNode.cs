@@ -107,7 +107,7 @@ namespace ModListHider.UI
             MouseDefaultCursorShape = cfg.VanillaMode ? CursorShape.Arrow : CursorShape.PointingHand;
             var tip = cfg.VanillaMode
                 ? HideUi.Local("全部隐藏中，点击上方“恢复逐项”后可单独设置。", "All hidden. Click Restore to edit individual choices.")
-                : IsHiddenState ? HideUi.Local("联机已隐藏，点击显示。", "Hidden in multiplayer. Click to show.")
+                : IsHiddenState ? HideUi.Local("已选中隐藏。启用 JML 联机功能的模组仍可见。点击取消。", "Selected for hiding. Mods with active JML features stay visible. Click to undo.")
                 : HideUi.Local("联机可见，点击隐藏。", "Visible in multiplayer. Click to hide.");
             TooltipText = (_fullTitle ?? ModId) + "\n" + tip;
             QueueRedraw();

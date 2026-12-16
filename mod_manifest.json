@@ -1,7 +1,7 @@
 {
   "id": "ModListHider",
   "pck_name": "ModListHider",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "name": "MP Mod Hider + Vanilla Mode",
   "author": "@Bilibili我叫煎包",
   "description": "强制隐藏（默认关闭）：不仅隐藏 Mod 名单，还尝试排除所选隐藏 Mod 对联机内容校验（hash）的影响，让本机额外安装玩法／内容 Mod 时，也能尝试与未安装它们的玩家联机。\n\n先用小眼睛选中要隐藏的 Mod，再开启“强制隐藏”；配合大眼睛则隐藏全部。下一次建房／入房生效，本地 Mod 继续运行。普通隐藏只改名单，仍可能因 hash 不同被拒绝。强制隐藏失败时保留名单隐藏并提示原因。\n\n不保证同步或正常游玩；不同步、断连风险由玩家承担。游戏版本与剩余可见 Mod 仍需一致。0.107.1 不支持强制隐藏。\n\nForce Hide (off by default) also attempts to exclude selected hidden gameplay/content mods from the multiplayer content hash, allowing connection attempts with players who lack them. Select mods with the small eyes, or use the large eye for all, then enable Force Hide. Applies to the next host/join; local mods stay active. If Force Hide fails, list hiding remains active and a notice explains why. Multiplayer synchronization and playability are not guaranteed; players accept desync/disconnect risks. Game version and remaining visible mods must match. Force Hide is unavailable on 0.107.1.",

@@ -1,4 +1,4 @@
-# ModListHider 0.4.1 architecture
+# ModListHider 0.4.2 architecture
 
 ## Modern protocol
 
@@ -13,7 +13,7 @@ HashProjection replays the native algorithm over that ordered snapshot:
 3. All retained epoch IDs, including those from non-gameplay mods and repeated IDs.
 4. Seed-zero xxHash32 of the concatenated stream.
 
-The unfiltered reconstruction must equal ModelIdSerializationCache.Hash. Projection never changes manifests, ModelDb, native ID maps, bit widths, or the native hash. Cache Init/ResetForTest invalidate the captured data. List filtering is independent of hash projection. A policy maps loaded manifests to their exact native ID-version strings, preserving raw version text. The ID is never extracted from an entry with a version pattern. Hide All does not require a lookup. If hash projection fails, the filtered copy keeps its original hash. Only a failure of list filtering itself returns the original identity.
+The unfiltered reconstruction must equal ModelIdSerializationCache.Hash. Projection never changes manifests, ModelDb, native ID maps, bit widths, or the native hash. Cache Init/ResetForTest invalidate the captured data. List filtering is independent of hash projection. A policy maps loaded manifests to their exact native ID-version strings, preserving raw version text. The ID is never extracted from an entry with a version pattern. Hide All filters loaded manifest entries only. Active JML-ONF1 markers protect the owning mod in both lists and the hash calculation. If hash projection fails, the filtered copy keeps its original hash. Only a failure of list filtering itself returns the original identity.
 
 Network service constructors publish the latest result to the toolbar. Single player and replay also call LocalDefault, so creating a local identity alone does not show a warning. An unknown owner diagnostic includes its assembly and model type. A failed projection can still be rejected by the native content check.
 
