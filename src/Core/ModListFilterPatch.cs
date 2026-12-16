@@ -23,7 +23,7 @@ internal static class ModListFilterPatch
     private static bool Prepare() => TargetMethods().Any();
     private static void Postfix(ref List<string>? __result)
     {
-        try { __result = HandshakeIdentity.ReadPolicy().Filter(__result); }
+        try { __result = HandshakeIdentity.ReadPolicy(__result).Filter(__result); }
         catch (Exception ex) { HandshakeIdentity.WriteLog("Legacy filter unavailable: " + ex.GetBaseException().Message, true); }
     }
 }

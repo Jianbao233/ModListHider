@@ -30,11 +30,11 @@ internal static class HandshakeIdentity
         && GameReflection.FindGameType("MegaCrit.Sts2.Core.Timeline.EpochModel")?.GetProperty("AllEpochs") != null
         && GameReflection.FindGameType("MegaCrit.Sts2.Core.Multiplayer.Serialization.ModelIdSerializationCache")?.GetProperty("PropertyIdBitSize") != null;
     public static void InvalidateSnapshot() => _snapshot = null;
-    internal static HiddenModPolicy ReadPolicy()
+    internal static HiddenModPolicy ReadPolicy(List<string>? gameplay = null)
     {
         var config = ModListHiderConfig.Instance;
         config.ReloadFromDisk();
-        return new HiddenModPolicy(config.HiddenModIds, config.VanillaMode, config.ForceHideEnabled);
+        return new HiddenModPolicy(config.HiddenModIds, config.VanillaMode, config.ForceHideEnabled, gameplay);
     }
 
     // The game copies this value into the transport and HandshakeManager. Both sides of
@@ -43,13 +43,14 @@ internal static class HandshakeIdentity
     {
         try
         {
-            var policy = ReadPolicy();
             var type = original.GetType();
             var gameplay = type.GetField("gameplayAffectingMods") ?? throw new MissingFieldException(type.FullName, "gameplayAffectingMods");
             var other = type.GetField("otherMods") ?? throw new MissingFieldException(type.FullName, "otherMods");
+            var names = (List<string>?)gameplay.GetValue(original);
+            var policy = ReadPolicy(names);
             // Commit the list-only result first. Hash projection may fail independently.
             var result = RuntimeHelpers.GetObjectValue(original);
-            gameplay.SetValue(result, policy.Filter((List<string>?)gameplay.GetValue(original)));
+            gameplay.SetValue(result, policy.Filter(names));
             other.SetValue(result, policy.Filter((List<string>?)other.GetValue(original)));
             if (!policy.Force || !policy.HasSelection)
             {
@@ -94,7 +95,7 @@ internal static class HandshakeIdentity
     {
         try
         {
-            var policy = ReadPolicy();
+            var policy = ReadPolicy(original.GetType().GetField("gameplayAffectingMods")?.GetValue(original) as List<string>);
             var result = RuntimeHelpers.GetObjectValue(original);
             foreach (var name in new[] { "gameplayAffectingMods", "otherMods" })
             {

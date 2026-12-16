@@ -368,6 +368,21 @@ public partial class Runner : Node
         cfg.VanillaMode = true;
         InvalidateIdentity();
         var vanilla = PeerVersionInfo.LocalDefault();
+        const string feature = "JML-ONF1:QuickSL:quick-sl.multiplayer:3";
+        foreach (bool force in new[] { false, true })
+        {
+            var policy = new HiddenModPolicy(Array.Empty<string>(), true, force);
+            var active = new List<string> { "SharedA-1.2.3", "ExtraB-1.2.3", "JML-ONF1:Shared%41:test:3" };
+            foreach (bool allMods in new[] { false, true })
+            {
+                var protectedPolicy = new HiddenModPolicy(new[] { "SharedA", "ExtraB" }, allMods, force, active);
+                Check("enabled owner and token survive with matching hash policy",
+                    protectedPolicy.Filter(active)!.SequenceEqual(new[] { active[0], active[2] })
+                    && !protectedPolicy.HidesMod("SharedA") && protectedPolicy.HidesMod("ExtraB"));
+            }
+            var mixed = new List<string>(ModManager.GetGameplayRelevantModNameList()!) { feature, "other:protocol" };
+            Check("hide all preserves framework entries in order", policy.Filter(mixed)!.SequenceEqual(new[] { feature, "other:protocol" }) && mixed.Count > 2);
+        }
         Equal("linked Harmony vanilla snapshot gameplay list empty", 0, vanilla.gameplayAffectingMods!.Count);
         Equal("linked Harmony vanilla snapshot other list empty", 0, vanilla.otherMods!.Count);
         var snapshot = GameModelSnapshot.Capture();
